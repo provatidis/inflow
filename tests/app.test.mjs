@@ -182,7 +182,10 @@ assert.equal(ui.tones.length, 2, 'Resuming beyond the marker must not schedule a
 
 ui = app({}, { saving: false });
 assert.match(ui.get('storage-note').textContent, /Saving is unavailable/);
+const homeLink = ui.doc.querySelectorAll('.home-link')[0];
+assert.ok(homeLink, 'Footer must include a link back to provatidis.com');
+assert.equal(homeLink.getAttribute('href'), 'https://provatidis.com/');
 await ui.get('open-toggle').emit('click');
 await ui.get('session-form').emit('submit');
 assert.equal(ui.get('session').hidden, false, 'The timer must work when storage is blocked');
-console.log('Passed: app controls, quiet overtime, focus preservation, next-time notes across reload, open sessions, validation, firm endings, single chime, and blocked storage.');
+console.log('Passed: app controls, quiet overtime, focus preservation, next-time notes across reload, open sessions, validation, firm endings, single chime, blocked storage, and home link.');

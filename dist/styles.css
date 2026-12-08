@@ -22,3 +22,10 @@
 .complete-next-step{max-width:420px;margin:0 auto 28px}
 .inline-confirmation .action-row>button{white-space:normal}
 @media(max-width:650px){.intro>p{font-size:15px}.open-option>span{max-width:155px}.soft-ending{font-size:14px}}
+a{-webkit-tap-highlight-color:transparent;color:inherit}
+a:focus-visible{outline:3px solid #d39b28;outline-offset:4px}
+footer{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 16px;padding:0 24px 16px}
+.home-link{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:10px 4px;color:var(--muted);text-decoration:none;white-space:nowrap}
+.home-link span:last-child{text-decoration:underline;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent)}
+.home-link:hover{color:var(--accent)}
+.home-link:hover span:last-child{text-decoration-color:currentColor}
