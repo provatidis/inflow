@@ -25,7 +25,32 @@
 a{-webkit-tap-highlight-color:transparent;color:inherit}
 a:focus-visible{outline:3px solid #d39b28;outline-offset:4px}
 footer{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 16px;padding:0 24px 16px}
-.home-link{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:10px 4px;color:var(--muted);text-decoration:none;white-space:nowrap}
-.home-link span:last-child{text-decoration:underline;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent)}
-.home-link:hover{color:var(--accent)}
-.home-link:hover span:last-child{text-decoration-color:currentColor}
+.home-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 10px 4px;
+  --link-color: #4b609f;
+  color: var(--link-color);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+:root[data-theme=dark] .home-link {
+  --link-color: #b1bff4;
+}
+
+.home-link span:last-child {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 72%, transparent);
+}
+
+.home-link:is(:hover, :focus-visible) {
+  color: var(--accent);
+}
+
+.home-link:is(:hover, :focus-visible) span:last-child {
+  text-decoration-color: currentColor;
+}
