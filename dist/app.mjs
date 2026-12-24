@@ -1,6 +1,6 @@
 import {
   PRESETS, FELT_LENGTHS, validMinutes, elapsed, remaining, overtime, settled, deadline,
-  formatTime, durationText, spentText, feltText, advance, begin, pause, resume, end, finish, restore,
+  formatTime, durationText, spentText, feltText, advance, begin, pause, resume, end, lineOf, finish, restore,
 } from './timer.mjs';
 import { createWater } from './waves.mjs';
 
@@ -72,6 +72,7 @@ function renderEnding() {
     : 'Your session will close when time is up.';
 }
 function syncForm() {
+  $('sea-link').hidden = !pastLines().length;
   $('intention').value = state.intention;
   $('first-step').value = state.firstStep;
   $('starting-help').open = Boolean(state.firstStep) && !renderReturnNote();
@@ -324,6 +325,7 @@ $('hide-time').addEventListener('click', () => {
 function finishSession() {
   cancelChime();
   stopNodes(previewNodes);
+  keepInSea(finishRequested || Date.now());
   state = end(state, finishRequested || Date.now());
   save();
   syncForm();
@@ -361,6 +363,7 @@ for (const id of ['next-step', 'complete-next-step']) {
 $('confirm-finish').addEventListener('click', finishSession);
 $('complete-finish').addEventListener('click', finishSession);
 $('continue').addEventListener('click', () => {
+  keepInSea();
   state = finish(state);
   return startSession();
 });
@@ -380,7 +383,7 @@ function renderFelt() {
   $('felt-done').hidden = !told;
   $('felt-title').textContent = told ? `It was ${spentText(seconds)}.` : 'How long did that feel?';
   $('felt-detail').textContent = told ? feltText(state.felt, seconds)
-    : state.rested ? 'Go with your first guess, without the pauses.' : 'Go with your first guess.';
+    : state.rests.length ? 'Go with your first guess, without the pauses.' : 'Go with your first guess.';
   const longest = Math.max(state.felt * 60, seconds);
   drawWave('felt-wave', told ? state.felt * 60 / longest : Number($('felt').value) / (FELT_LENGTHS.length - 1));
   drawWave('clock-wave', told ? seconds / longest : 0);
@@ -401,12 +404,17 @@ $('felt-form').addEventListener('submit', event => {
   renderFelt();
   $('felt-title').focus();
 });
-// Sessions with an answer join the sits already kept in this browser, without what they were for.
-function keepInSea() {
+// Every session leaves a line in the sea, beside the sits already kept in this browser. An answer
+// that comes afterwards joins the line it belongs to.
+function pastLines() {
   const sea = read('in-flow-sea');
-  // A session begun before this was added does not know when it began, only how long it was.
-  const session = { startsAt: state.beganAt ?? Date.now() - state.elapsedMs, seconds: Math.round(state.elapsedMs / 1000), felt: state.felt * 60 };
-  try { localStorage.setItem('in-flow-sea', JSON.stringify([...(Array.isArray(sea) ? sea : []), session].slice(-1000))); } catch {}
+  return Array.isArray(sea) ? sea : [];
+}
+function keepInSea(now = Date.now()) {
+  const line = lineOf(state, now);
+  if (!line) return;
+  const others = pastLines().filter(one => one.id || one.startsAt !== line.startsAt);
+  try { localStorage.setItem('in-flow-sea', JSON.stringify([...others, line].slice(-1000))); } catch {}
 }
 function leaveSession() {
   state = finish(state);

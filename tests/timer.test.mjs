@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   freshState, validMinutes, elapsed, remaining, overtime, settled, deadline,
-  formatTime, durationText, spentText, feltText, FELT_LENGTHS, advance, begin, pause, resume, end, finish, restore,
+  formatTime, durationText, spentText, feltText, FELT_LENGTHS, advance, begin, pause, resume, end, lineOf, finish, restore,
 } from '../dist/timer.mjs';
 
 for (const minutes of [15, 25, 45, 60, 120, 1, 1440]) {
@@ -132,14 +132,25 @@ assert.equal(advance(ended, 9e9), ended);
 ended = { ...ended, nextStep: 'Read on', felt: 30 };
 assert.deepEqual(restore(JSON.parse(JSON.stringify(ended)), null, 9e9), ended, 'A reload changes nothing');
 assert.equal(restore({ ...ended, felt: 31 }, null).felt, null);
-assert.equal(restore({ ...ended, beganAt: 'x' }, null).beganAt, null);
+assert.equal(restore({ ...ended, beganAt: 'x' }, null, 9e9).beganAt, 9e9 - 47 * 60000, 'A session that does not know when it began is given a beginning');
 assert.deepEqual([finish(ended).phase, finish(ended).firstStep, finish(ended).felt, finish(ended).beganAt], ['setup', 'Read on', null, null]);
 assert.equal(end({ ...hidden, hideTime: false }, 9e6).phase, 'setup');
 assert.equal(end(hidden, 1000 + 59999).phase, 'setup');
 assert.equal(end(pause(hidden, 121000), 9e9).elapsedMs, 120000);
-assert.equal(pause(hidden, 121000).rested, true);
-const { beganAt, rested, felt, ...older } = begin({ ...freshState(), hideTime: true }, 1000);
+assert.deepEqual(pause(hidden, 121000).rests, [120]);
+const { beganAt, rests, felt, ...older } = begin({ ...freshState(), hideTime: true }, 1000);
 assert.equal(restore(older, null, 61000).phase, 'running', 'A session begun before felt time carries on');
+assert.equal(restore(older, null, 61000).beganAt, 1000);
+assert.deepEqual(restore({ ...pause(hidden, 121000), rests: [120, 'x', -1] }, null, 9e9).rests, [120]);
+
+// Every session leaves a line, with nothing about what it was for.
+let lined = begin({ ...freshState(), minutes: 25, intention: 'A private matter', firstStep: 'Private too' }, 1000);
+assert.equal(lineOf(lined, 1000 + 59000), null, 'A moment leaves nothing');
+assert.deepEqual(lineOf(lined, 1000 + 25 * 60000), { startsAt: 1000, seconds: 1500 });
+lined = resume(pause(resume(pause(lined, 1000 + 600000), 5e6), 5e6 + 300000), 9e6);
+assert.deepEqual(lineOf(lined, 9e6 + 1200000), { startsAt: 1000, seconds: 2100, chosen: 1500, rests: [600, 900] });
+assert.deepEqual(lineOf(ended, 9e9), { startsAt: 1000, seconds: 2820, felt: 1800 });
+assert.deepEqual(lineOf(finish(lined)), null);
 assert.equal(spentText(20), '1 minute');
 assert.equal(spentText(47 * 60 + 29), '47 minutes');
 assert.equal(spentText(3600), '1 hour');
@@ -149,4 +160,4 @@ assert.deepEqual(FELT_LENGTHS, [...new Set(FELT_LENGTHS)].sort((a, b) => a - b))
 assert.match(feltText(45, 47 * 60), /kept the same time/);
 assert.match(feltText(50, 47 * 60), /It held more/);
 assert.match(feltText(90, 7200), /^It felt like 1 hour 30 minutes to you.\nThe rest slipped by unnoticed.$/);
-console.log('Passed: timed/open sessions, gentle/firm endings, precise pause/resume, reload, alarm deadlines, next-time notes, felt time, settling water, and v1/v2 migration.');
+console.log('Passed: timed/open sessions, gentle/firm endings, precise pause/resume, reload, alarm deadlines, next-time notes, felt time, settling water, lines for the sea, and v1/v2 migration.');

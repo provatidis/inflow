@@ -17,7 +17,7 @@ export const freshState = () => ({
   startedAt: null,
   markerReached: false,
   beganAt: null,
-  rested: false,
+  rests: [],
   felt: null,
 });
 
@@ -91,13 +91,13 @@ export function advance(state, now = Date.now()) {
 }
 
 export function begin(state, now = Date.now()) {
-  return { ...state, phase: 'running', total: state.minutes * 60, elapsedMs: 0, startedAt: now, markerReached: false, nextStep: '', beganAt: now, rested: false, felt: null };
+  return { ...state, phase: 'running', total: state.minutes * 60, elapsedMs: 0, startedAt: now, markerReached: false, nextStep: '', beganAt: now, rests: [], felt: null };
 }
 
 export function pause(state, now = Date.now()) {
   state = advance(state, now);
   return state.phase === 'running'
-    ? { ...state, phase: 'paused', elapsedMs: Math.round(elapsed(state, now) * 1000), startedAt: null, rested: true }
+    ? { ...state, phase: 'paused', elapsedMs: Math.round(elapsed(state, now) * 1000), startedAt: null, rests: [...state.rests, Math.round(elapsed(state, now))].slice(0, 50) }
     : state;
 }
 
@@ -114,6 +114,19 @@ export function end(state, now = Date.now()) {
     : finish(state);
 }
 
+// What a session leaves in the sea: when it began, how long it was, where it paused, and where the
+// chosen time ended if it went on. Never what it was for. A moment leaves nothing.
+export function lineOf(state, now = Date.now()) {
+  const seconds = Math.round(elapsed(state, now));
+  return seconds < 60 ? null : {
+    startsAt: state.beganAt ?? now - seconds * 1000,
+    seconds,
+    ...(state.mode === 'timed' && seconds > state.total && { chosen: state.total }),
+    ...(state.rests.length && { rests: state.rests }),
+    ...(state.felt !== null && { felt: state.felt * 60 }),
+  };
+}
+
 export function finish(state, nextStep = state.nextStep) {
   const step = String(nextStep || '').trim().slice(0, 160);
   return {
@@ -127,7 +140,7 @@ export function finish(state, nextStep = state.nextStep) {
     startedAt: null,
     markerReached: false,
     beganAt: null,
-    rested: false,
+    rests: [],
     felt: null,
   };
 }
@@ -150,7 +163,8 @@ export function restore(saved, legacy, now = Date.now()) {
       softEnd: saved.softEnd !== false, chime: saved.chime === true, hideTime: saved.hideTime === true,
       phase: saved.phase, elapsedMs: saved.phase === 'setup' ? 0 : saved.elapsedMs,
       startedAt: saved.phase === 'running' ? saved.startedAt : null, markerReached: saved.markerReached === true,
-      beganAt: saved.phase !== 'setup' && validMs(saved.beganAt) ? saved.beganAt : null, rested: saved.rested === true,
+      beganAt: saved.phase === 'setup' ? null : validMs(saved.beganAt) ? saved.beganAt : (saved.startedAt ?? now) - saved.elapsedMs,
+      rests: saved.phase !== 'setup' && Array.isArray(saved.rests) ? saved.rests.filter(validMs).slice(0, 50) : [],
       felt: saved.phase === 'felt' && FELT_LENGTHS.includes(saved.felt) ? saved.felt : null,
     }, now);
   }

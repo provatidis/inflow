@@ -258,6 +258,42 @@ for (const [hideTime, milliseconds] of [[false, 600000], [true, 59000]]) {
   assert.equal(ui.get('setup').hidden, false, 'No question when the time was in view, or hardly any passed');
 }
 
+// Every session leaves one line in the sea, whether or not the question is asked or answered.
+const sea = () => JSON.parse(ui.storage()['in-flow-sea'] ?? '[]');
+const finishNow = async () => { await ui.get('finish').emit('click'); await ui.get('confirm-finish').emit('click'); };
+ui = app({ 'in-flow-v3': JSON.stringify({ ...timer.freshState(), minutes: 15, intention: 'A private matter' }) });
+assert.equal(ui.get('sea-link').hidden, true, 'An empty sea is not offered');
+await ui.get('session-form').emit('submit');
+ui.tick(59000);
+await finishNow();
+assert.deepEqual(sea(), [], 'A moment leaves nothing');
+assert.equal(ui.get('sea-link').hidden, true);
+await ui.get('session-form').emit('submit');
+ui.tick(600000);
+await ui.get('pause').emit('click');
+ui.tick(300000);
+await ui.get('pause').emit('click');
+ui.tick(600000);
+await finishNow();
+assert.deepEqual(sea(), [{ startsAt: 69000, seconds: 1200, chosen: 900, rests: [600] }]);
+assert.doesNotMatch(ui.storage()['in-flow-sea'], /private/);
+assert.equal(ui.get('sea-link').hidden, false);
+ui = app(ui.storage());
+assert.equal(ui.get('sea-link').hidden, false);
+await ui.get('session-form').emit('submit');
+await ui.get('hide-time').emit('click');
+ui.tick(120000);
+await finishNow();
+assert.equal(sea().length, 2);
+await ui.get('felt-skip').emit('click');
+assert.equal(sea().length, 2, 'A question left unanswered leaves the line as it is');
+assert.equal('felt' in sea()[1], false);
+ui = app({ 'in-flow-v3': JSON.stringify({ ...timer.freshState(), minutes: 15, softEnd: false }) });
+await ui.get('session-form').emit('submit');
+ui.tick(900000);
+await ui.get('continue').emit('click');
+assert.deepEqual(sea(), [{ startsAt: 10000, seconds: 900 }], 'Going on for another stretch keeps the one before it');
+
 ui = app({ 'in-flow-v3': JSON.stringify({ ...timer.freshState(), minutes: 15, softEnd: false, hideTime: true }) });
 await ui.get('session-form').emit('submit');
 ui.tick(900000);
@@ -318,4 +354,4 @@ assert.equal(homeLink.getAttribute('href'), 'https://provatidis.com/');
 await ui.get('open-toggle').emit('click');
 await ui.get('session-form').emit('submit');
 assert.equal(ui.get('session').hidden, false, 'The timer must work when storage is blocked');
-console.log('Passed: app controls, quiet overtime, focus preservation, next-time notes across reload, open sessions, validation, firm endings, felt time, settling water, single chime, blocked storage, and home link.');
+console.log('Passed: app controls, quiet overtime, focus preservation, next-time notes across reload, open sessions, validation, firm endings, felt time, settling water, lines for the sea, single chime, blocked storage, and home link.');

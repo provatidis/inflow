@@ -13,6 +13,7 @@
 - A quiet session view with pause, resume, and a hideable clock
 - With the clock hidden, water keeps the time: two restless lines slowly settle, until at your chosen time they lie together as the app's own mark. In an open-ended session they only grow calmer the longer you stay
 - After a session with the clock hidden, one question: how long did that feel? Only then does it tell you how long it was
+- Your sea: every session of a minute or more leaves a line on the water, with no totals or streaks. The latest is nearest and older ones recede towards the horizon, without gaps for days away. Touch a line to remember it, let one or all of them go, or save the sea as a picture
 - An optional end chime that sounds once at your chosen time
 - An optional next-time note, brought back as your starting point for the same activity
 - Light and dark themes
@@ -70,10 +71,12 @@ With Node.js 18 or later:
 ```sh
 node tests/timer.test.mjs
 node tests/waves.test.mjs
+node tests/sea.test.mjs
 node tests/app.test.mjs
 node --check dist/app.mjs
 node --check dist/timer.mjs
 node --check dist/waves.mjs
+node --check dist/sea/sea.mjs
 ```
 
 The checks cover duration validation, timed and open-ended sessions, gentle and firm endings, felt time, precise pause/resume, alarm scheduling, next-time notes, session restoration, and migration from earlier versions. App checks use a small DOM harness against the shipped HTML and event handlers; device and visual testing are separate.
@@ -85,8 +88,10 @@ The checks cover duration validation, timed and open-ended sessions, gentle and 
 - `dist/app.mjs`: interactions, persistence, and optional chime
 - `dist/timer.mjs`: timer state and duration logic
 - `dist/waves.mjs`: the water that keeps the time while the clock is hidden
+- `dist/sea/`: the page with a line for every past session
 - `tests/timer.test.mjs`: timer behavior checks
 - `tests/waves.test.mjs`: checks of the water's shape
+- `tests/sea.test.mjs`: checks of the lines in the sea and their words
 - `tests/app.test.mjs`: app interaction and persistence checks
 - `.github/workflows/pages.yml`: checks and publishes the app on GitHub Pages
 
@@ -98,7 +103,7 @@ The `Publish GitHub Pages` workflow checks the timer and publishes `dist/` to ht
 
 ## Local data and sound
 
-Intentions, preferences, and session state stay in each browser's local storage. They are not committed to this repository or shared with other visitors. When you answer how long a session felt, its beginning, its length and your answer are kept there too, but not what the session was for. A browser or device going to sleep may delay the end chime.
+Intentions, preferences, and session state stay in each browser's local storage. They are not committed to this repository or shared with other visitors. Each session of a minute or more also leaves a line there: when it began, how long it was, where it paused, where your chosen time ended if you went on, and how long it felt if you answered. What the session was for is not kept with it. Your sea shows these lines beside the sits you have sat in the same browser, keeps the latest thousand, and lets you remove one or all of them. A browser or device going to sleep may delay the end chime.
 
 Choose **Open ended** to count active time without an alarm. For a timed session, **When time is up** contains the chime and ending options. **Keep going when time is up** is on by default for new sessions; the clock shows additional time without moving you to another screen. Switch it off for a firm ending.
 

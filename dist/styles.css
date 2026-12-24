@@ -175,3 +175,29 @@ footer{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap
     margin-top: 40px;
   }
 }
+
+.sea-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  min-height: 48px;
+  margin: 18px auto 0;
+  padding: 10px 14px;
+  color: var(--accent);
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.sea-link svg {
+  width: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.sea-link:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
