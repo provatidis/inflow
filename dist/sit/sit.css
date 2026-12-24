@@ -247,8 +247,23 @@ body[data-view=gift] .words span {
   margin: 8px 0 0;
 }
 
-.small-note a {
+.small-note a,
+.small-note button {
   color: var(--accent);
+}
+
+.small-note button {
+  min-height: 0;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+#stay-note {
+  margin-top: 14px;
 }
 
 .giving {

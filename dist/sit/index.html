@@ -48,10 +48,10 @@
 <div id="water" class="water" hidden><canvas id="lines" aria-hidden="true"></canvas><div id="words" class="words"></div></div>
 
 <div id="controls" class="sit-controls" hidden>
-<div data-view="arriving begun">
+<div data-view="arriving begun over">
 <button id="take-seat" type="button" class="primary">Take your seat</button>
 </div>
-<div data-view="arriving here">
+<div id="sharing" data-view="arriving here over">
 <button id="share" type="button" class="secondary">Share the link</button>
 </div>
 <div data-view="here">
@@ -75,6 +75,7 @@
 <p class="small-note"><span id="give-note"></span> <a id="see-gift" target="_blank" rel="noopener">See it first</a></p>
 </div>
 <button id="save-picture" type="button" class="primary">Save this sit as a picture</button>
+<p id="stay-note" class="small-note" hidden><span id="stay-text"></span> <button id="share-again" type="button">Share the link</button></p>
 </div>
 
 <div data-view="gift">

@@ -6,6 +6,7 @@ export function joinRelay(id, on) {
   let socket = null;
   let token = null;
   let answer = null;
+  let done = false;
   let retry = 0;
   let timer = null;
   let heardAt = 0;
@@ -29,11 +30,14 @@ export function joinRelay(id, on) {
         retry = 0;
         on.reach(true);
         on.clock(message.now - Date.now());
+        on.echoes(message.echoes ?? []);
         on.seats(message.seats);
         if (token) say({ type: 'sit', token });
       } else if (message.type === 'seats') on.seats(message.seats);
+      else if (message.type === 'echoes') on.echoes(message.echoes);
       else if (message.type === 'seat') {
         on.seat(message.seat);
+        if (done) say({ type: 'sat' });
         if (answer !== null) say({ type: 'felt', seconds: answer });
       } else if (message.type === 'full') on.full();
       else if (message.type === 'felt') on.felt(message.all);
@@ -73,7 +77,14 @@ export function joinRelay(id, on) {
   connect();
 
   return {
-    sit(mine) { token = mine; say({ type: 'sit', token }); },
+    sit(mine) {
+      token = mine;
+      answer = null;
+      done = false;
+      say({ type: 'sit', token });
+    },
+    // You sat to the end, and your line stays on the water.
+    sat() { done = true; say({ type: 'sat' }); },
     felt(seconds) { answer = seconds; say({ type: 'felt', seconds }); },
     word(word) { say({ type: 'word', word }); },
     // Gives up the seat but keeps watching, so that you can come back.

@@ -2,6 +2,9 @@ import { SEATS } from './bell.mjs';
 
 export const LENGTHS = [1, 10, 20, 30, 45, 60];
 
+// How many days a line stays on the water for those who come later. The relay keeps the same count.
+export const LINES_STAY = 30;
+
 const letters = 'abcdefghijkmnpqrstuvwxyz23456789';
 
 // Links carry names and words themselves, so that no server ever has to know them.

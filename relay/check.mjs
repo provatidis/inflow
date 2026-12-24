@@ -87,16 +87,34 @@ assert.ok(!eva.heard.some(message => message.type === 'word' || message.type ===
 eva.say('ping');
 await eva.hears(message => message.type === 'pong', 'a pong');
 
+// Lines stay on the water, and someone who comes later sits among them.
+const lines = message => message.type === 'echoes';
+eva.heard.length = 0;
+benTwice.say({ type: 'sat' });
+assert.deepEqual((await eva.hears(lines, 'the lines left so far')).echoes, [[0, 0], [1, 0], [2, 0]]);
+for (const one of [ana, benTwice, eva]) one.socket.close();
+await quiet();
+const lea = await person();
+const found = await lea.hears(message => message.type === 'hello', 'hello');
+assert.deepEqual([found.seats, found.echoes], [[], [[0, 0], [1, 0], [2, 0]]], 'The lines are still there when everyone has gone');
+lea.say({ type: 'sit', token: lea.token });
+assert.equal((await lea.hears(message => message.type === 'seat', 'a seat of her own')).seat, 3, 'Nobody takes a seat whose line is still there');
+await quiet();
+assert.ok(!lea.heard.some(message => message.type === 'felt'), 'Earlier answers stay hidden until she gives her own');
+lea.say({ type: 'felt', seconds: 70 });
+assert.deepEqual((await lea.hears(message => message.type === 'felt', 'every answer')).all, [...both, { seat: 3, seconds: 70 }]);
+assert.equal((await lea.hears(lines, 'her own line')).echoes.length, 4);
+
 const stranger = await person(undefined, { id: makeSit(Date.now(), 1).id });
 assert.deepEqual((await stranger.hears(message => message.type === 'hello', 'hello')).seats, [], 'Sits never mix');
 
-const crowd = await Promise.all(Array.from({ length: 28 }, () => person()));
+const crowd = await Promise.all(Array.from({ length: 30 }, () => person()));
 crowd.forEach(one => one.say({ type: 'sit', token: one.token }));
 const placed = await Promise.all(crowd.map(one => one.hears(message => message.type === 'seat' || message.type === 'full', 'a seat or full')));
 const given = placed.filter(({ type }) => type === 'seat').map(({ seat }) => seat);
-assert.equal(new Set([0, 1, 2, ...given]).size, 30, 'Thirty people, thirty different seats');
+assert.equal(new Set([3, ...given]).size, 30, 'Thirty people at once, thirty different seats, the oldest lines making room');
 assert.equal(placed.filter(({ type }) => type === 'full').length, 1, 'The thirty-first is told the sit is full');
 
-for (const one of [ana, benTwice, eva, stranger, ...crowd]) one.socket.close();
-console.log('Passed: arriving, leaving, returning to a seat, private answers, single plain words, separate sits, and a full sit.');
+for (const one of [lea, stranger, ...crowd]) one.socket.close();
+console.log('Passed: arriving, leaving, returning to a seat, private answers, single plain words, separate sits, lines that stay for later, and a full sit.');
 process.exit(0);

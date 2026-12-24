@@ -1,4 +1,5 @@
 import { voice } from './bell.mjs';
+import { LINES_STAY } from './link.mjs';
 
 const TAU = Math.PI * 2;
 const YOU = 'you';
@@ -11,6 +12,7 @@ export function createWater(container, canvas, { lit = false } = {}) {
   const lines = new Map();
   const pool = { spacing: 40, half: 1, centre: 0, width: 0 };
   let order = [YOU];
+  let ages = new Map();
   let size = { width: 0, height: 0 };
   let rungAt = -Infinity;
   let felt = null;
@@ -129,7 +131,7 @@ export function createWater(container, canvas, { lit = false } = {}) {
           + hum * Math.sin(along / length * Math.PI * line.waves);
         if (along) context.lineTo(x, y); else context.moveTo(x, y);
       }
-      const strength = seat === YOU && !lit ? .16 : Math.min(1, (you ? .88 : .34) + ringing * .5 + line.stir * .3);
+      const strength = seat === YOU && !lit ? .16 : Math.min(1, (you ? .88 : .34 * (1 - .7 * (ages.get(seat) ?? 0) / LINES_STAY)) + ringing * .5 + line.stir * .3);
       const silent = felt && !felt.answers.has(seat) ? 1 - .75 * mix : 1;
       const answered = felt && felt.answers.has(seat) && !you ? 1 + .6 * mix : 1;
       context.lineWidth = you ? 3.4 * scale : Math.max(1.5 * scale, Math.min(2.4 * scale, shape.spacing * .1));
@@ -156,7 +158,10 @@ export function createWater(container, canvas, { lit = false } = {}) {
 
   return {
     // `mine` is null until you have a seat. Everyone else keeps their place as others come and go.
-    gather(seats, mine) {
+    // `echoes` holds the lines of people who sat here before, with their age in days. They lie
+    // calmly from the start, and are fainter the longer ago it was.
+    gather(seats, mine, echoes = new Map()) {
+      ages = echoes;
       const you = mine ?? YOU;
       if (you !== order[0]) {
         const line = lines.get(order[0]);
@@ -169,8 +174,10 @@ export function createWater(container, canvas, { lit = false } = {}) {
       const arriving = others.filter(seat => !staying.includes(seat));
       order = [you, ...staying, ...arriving];
       for (const seat of arriving) {
-        lines.set(seat, createLine(seat));
-        for (const [other, line] of lines) if (other !== seat) line.stir = Math.max(line.stir, .16);
+        const line = createLine(seat);
+        lines.set(seat, line);
+        if (echoes.has(seat)) { line.stir = 0; continue; }
+        for (const [other, near] of lines) if (other !== seat) near.stir = Math.max(near.stir, .16);
       }
     },
     // Seats in the order they lie on the water, yours first.

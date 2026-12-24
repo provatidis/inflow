@@ -25,7 +25,9 @@ Someone chooses a length and a start and shares the link, which holds the whole 
 
 A sit can also be for someone. Their name travels in the link that the others receive. Afterwards any of the sitters can give them a second link, which opens to their own bright line with everyone who sat around it, the words that were left for them, and the bell those people make. That link holds everything it shows, but no name and nothing about how long the sit felt to anyone.
 
-People sense each other through a small relay in `relay/`, a Cloudflare Worker with one Durable Object per sit. It knows which seats are taken and how long the sit felt from each, with no names, start times or lengths, and it never learns whom a sit is for. Words pass through without being kept, and everything about a sit is forgotten about two hours after the last person leaves. If the relay cannot be reached, the sit still begins and ends on time. Only this page uses the relay; the timer never does.
+The link stays open afterwards. Someone who comes later finds the lines of everyone who sat there, fainter the longer ago it was, and can sit the same length with them, with their tones in the bell and the sea. Then their own line stays for whoever comes next. Each line stays for 30 days.
+
+People sense each other through a small relay in `relay/`, a Cloudflare Worker with one Durable Object per sit. It knows which seats are taken and how long the sit felt from each, with no names, start times or lengths, and it never learns whom a sit is for. Words pass through without being kept. About two hours after the last person leaves, everything is forgotten but the lines themselves: for each, its place on the water, how long the sit felt, and the day. Each line is forgotten after 30 days. If the relay cannot be reached, the sit still begins and ends on time. Only this page uses the relay; the timer never does.
 
 To try it locally, run the site as below and the relay beside it:
 
@@ -38,10 +40,11 @@ Then open http://localhost:8765/sit/. To check it:
 ```sh
 node tests/bell.test.mjs
 node tests/link.test.mjs
+node tests/relay.test.mjs
 node relay/check.mjs
 ```
 
-The relay check needs Node.js 22 or later. The relay is published separately from the site, with `npx wrangler deploy` in `relay/`.
+The two relay checks need Node.js 22.13 or later, and the last one needs the relay running. The relay is published separately from the site, with `npx wrangler deploy` in `relay/`.
 
 ## Run locally
 
