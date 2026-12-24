@@ -43,6 +43,27 @@ export function float(water, seat, word, across = water.acrossOf(seat)) {
   drop.style.left = `${Math.max(half, Math.min(width - half, across * width))}px`;
 }
 
+// A calendar entry that opens the sit, with a gentle warning ten minutes before.
+export function remind({ id, startsAt, minutes, title, url }) {
+  const moment = time => new Date(time).toISOString().replace(/[-:]|\.\d+/g, '');
+  const plain = text => text.replace(/[\\;,]/g, '\\$&');
+  const entry = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//in flow//Sit together//EN', 'BEGIN:VEVENT', `UID:${id}@in-flow`,
+    `DTSTAMP:${moment(Date.now())}`, `DTSTART:${moment(startsAt)}`, `DTEND:${moment(startsAt + minutes * 60000)}`,
+    `SUMMARY:${plain(title)}`, `DESCRIPTION:${plain(url)}`, `URL:${url}`,
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT10M', `DESCRIPTION:${plain(title)}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'];
+  // The format allows no line longer than 75 bytes; a line that begins with a space goes on from the last.
+  const text = entry.map(line => line.match(/.{1,24}/gu).join('\r\n ')).join('\r\n') + '\r\n';
+  download(new Blob([text], { type: 'text/calendar' }), 'in-flow.ics');
+}
+
+function download(blob, name) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
+
 export async function share(message, button) {
   const label = button.textContent;
   try {
@@ -62,10 +83,6 @@ export function savePicture(card, startsAt) {
     if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
       try { await navigator.share({ files: [file] }); return; } catch (error) { if (error.name === 'AbortError') return; }
     }
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = file.name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    download(blob, file.name);
   });
 }

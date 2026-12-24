@@ -29,6 +29,11 @@ a.brand {
   text-wrap: balance;
 }
 
+.sit-intro .wave {
+  margin-top: 6px;
+  color: var(--accent);
+}
+
 /* Making a sit */
 
 .make {
@@ -48,6 +53,10 @@ a.brand {
 .make .primary {
   width: 100%;
   margin-top: 30px;
+}
+
+#starts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .time-field {
@@ -145,7 +154,8 @@ body[data-view=gift] .words span {
 .sit-controls .primary,
 .sit-controls > div > .secondary,
 .sit-controls > div > .text-button,
-.giving .primary {
+.giving .primary,
+#remind {
   width: 100%;
 }
 
@@ -270,6 +280,10 @@ body[data-view=gift] .words span {
   margin-bottom: 18px;
 }
 
+#find-note {
+  text-align: center;
+}
+
 .sit-note {
   margin: 14px 0 0;
   text-align: center;
@@ -312,6 +326,29 @@ body[data-view=sitting] .night {
 .night .text-button:focus-visible {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* A sit at dawn has a dawn of its own: over its whole length, light gathers low on the screen. */
+.night::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to top, #a5594f, #6d3f5c 22%, #2c2849 52%, #0b0f20 85%);
+  opacity: 0;
+}
+
+body[data-view=sitting].dawn .night::before,
+body[data-view=asking].dawn .night::before {
+  animation: brighten var(--length) cubic-bezier(.5, 0, .8, .6) both;
+}
+
+body.dawn .night .text-button {
+  color: #f1e9f2;
+}
+
+@keyframes brighten {
+  to { opacity: 1; }
 }
 
 @media (max-width: 650px) {

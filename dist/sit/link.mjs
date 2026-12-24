@@ -20,40 +20,53 @@ export const isWord = text => /^\p{L}[\p{L}\p{M}'’-]{0,19}$/u.test(text);
 export const isName = text => /^\p{L}[\p{L}\p{M}\p{N} .,&'’-]{0,29}$/u.test(text);
 
 // A sit is nothing more than its link: a private id, a start, a length, and sometimes whom it is for.
-export function makeSit(startsAt, minutes, name = '') {
-  const id = Array.from(crypto.getRandomValues(new Uint8Array(20)), byte => letters[byte % letters.length]).join('');
-  return { id, startsAt: Math.round(startsAt / 1000) * 1000, minutes, name };
-}
+const makeId = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), byte => letters[byte % letters.length]).join('');
+export const makeSit = (startsAt, minutes, name = '') => ({ id: makeId(), startsAt: Math.round(startsAt / 1000) * 1000, minutes, name });
+// A sit can also begin at dawn. Its link holds only the morning, since everyone's sunrise is their own.
+export const makeDawn = (dawn, minutes, name = '') => ({ id: makeId(), dawn, minutes, name });
 
-export function toHash({ id, startsAt, minutes, name }) {
-  return `#${id}.${(startsAt / 1000).toString(36)}.${name ? `${pack(name)}.` : ''}${minutes}`;
+const toStart = ({ startsAt, dawn }) => dawn ? `dawn-${dawn.replaceAll('-', '')}` : (startsAt / 1000).toString(36);
+function fromStart(text) {
+  const match = /^dawn-(\d{4})(\d\d)(\d\d)$/.exec(text);
+  if (!match) return { startsAt: parseInt(text, 36) * 1000 };
+  const dawn = match.slice(1).join('-');
+  const day = new Date(`${dawn}T00:00Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(dawn) ? { dawn } : null;
+}
+// The middle of a day, wherever this browser is.
+export const noonOn = morning => new Date(`${morning}T12:00`).getTime();
+
+export function toHash({ id, startsAt, dawn, minutes, name }) {
+  return `#${id}.${toStart({ startsAt, dawn })}.${name ? `${pack(name)}.` : ''}${minutes}`;
 }
 
 export function fromHash(hash) {
-  const match = /^#([a-z0-9]{20})\.([a-z0-9]{6,7})\.(?:([\w-]{1,200})\.)?(\d{1,3})$/.exec(hash);
+  const match = /^#([a-z0-9]{20})\.([a-z0-9]{6,7}|dawn-\d{8})\.(?:([\w-]{1,200})\.)?(\d{1,3})$/.exec(hash);
   if (!match) return null;
   const minutes = Number(match[4]);
   const name = match[3] ? unpack(match[3]) : '';
-  if (minutes < 1 || minutes > 180 || (match[3] && !isName(name ?? ''))) return null;
-  return { id: match[1], startsAt: parseInt(match[2], 36) * 1000, minutes, name };
+  const start = fromStart(match[2]);
+  if (!start || minutes < 1 || minutes > 180 || (match[3] && !isName(name ?? ''))) return null;
+  return { id: match[1], ...start, minutes, name };
 }
 
 // What someone receives when others have sat for them: who was there, as seats, and the words
 // they left. It says nothing of names, nor of how long the sit felt to anyone.
-export function toGift({ startsAt, minutes, people }) {
+export function toGift({ startsAt, dawn, minutes, people }) {
   const all = people.map(([seat, word = '']) => seat.toString(36) + word).join('.');
-  return `#gift.${(startsAt / 1000).toString(36)}.${pack(all)}.${minutes}`;
+  return `#gift.${toStart({ startsAt, dawn })}.${pack(all)}.${minutes}`;
 }
 
 export function fromGift(hash) {
-  const match = /^#gift\.([a-z0-9]{6,7})\.([\w-]{1,5000})\.(\d{1,3})$/.exec(hash);
+  const match = /^#gift\.([a-z0-9]{6,7}|dawn-\d{8})\.([\w-]{1,5000})\.(\d{1,3})$/.exec(hash);
   const all = match && unpack(match[2]);
   if (!all) return null;
   const minutes = Number(match[3]);
   const people = all.split('.').map(one => [parseInt(one[0], 36), one.slice(1)]);
-  if (minutes < 1 || minutes > 180 || new Set(people.map(([seat]) => seat)).size !== people.length) return null;
+  const start = fromStart(match[1]);
+  if (!start || minutes < 1 || minutes > 180 || new Set(people.map(([seat]) => seat)).size !== people.length) return null;
   if (!people.every(([seat, word]) => seat >= 0 && seat < SEATS && (!word || isWord(word)))) return null;
-  return { startsAt: parseInt(match[1], 36) * 1000, minutes, people };
+  return { ...start, minutes, people };
 }
 
 export const endsAt = ({ startsAt, minutes }) => startsAt + minutes * 60000;

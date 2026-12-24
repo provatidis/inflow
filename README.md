@@ -27,6 +27,8 @@ A sit can also be for someone. Their name travels in the link that the others re
 
 The link stays open afterwards. Someone who comes later finds the lines of everyone who sat there, fainter the longer ago it was, and can sit the same length with them, with their tones in the bell and the sea. Then their own line stays for whoever comes next. Each line stays for 30 days.
 
+A sit can also follow the dawn. Its link then holds a morning rather than a time, and everyone sits at their own sunrise, so the sit travels around the world with the light. When it reaches you, the lines of those it reached before you are already on the water. The page works out the sunrise itself, first from the browser's time zone and, if you ask, from your exact location. The location is used once, on the page, and is never sent or kept; the browser only remembers the time of that sunrise. Where the sun does not rise that day the sit begins when it comes closest, and where it never sets, when it is lowest. The relay cannot tell such a sit from any other.
+
 People sense each other through a small relay in `relay/`, a Cloudflare Worker with one Durable Object per sit. It knows which seats are taken and how long the sit felt from each, with no names, start times or lengths, and it never learns whom a sit is for. Words pass through without being kept. About two hours after the last person leaves, everything is forgotten but the lines themselves: for each, its place on the water, how long the sit felt, and the day. Each line is forgotten after 30 days. If the relay cannot be reached, the sit still begins and ends on time. Only this page uses the relay; the timer never does.
 
 To try it locally, run the site as below and the relay beside it:
@@ -40,6 +42,7 @@ Then open http://localhost:8765/sit/. To check it:
 ```sh
 node tests/bell.test.mjs
 node tests/link.test.mjs
+node tests/dawn.test.mjs
 node tests/relay.test.mjs
 node relay/check.mjs
 ```

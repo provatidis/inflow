@@ -20,6 +20,7 @@
 <div class="sit-intro">
 <h1 id="heading" tabindex="-1">Sit together.</h1>
 <p id="detail">Everyone in their own home, one bell.</p>
+<p id="wave" class="wave" hidden></p>
 </div>
 
 <form id="make" class="make" novalidate>
@@ -33,8 +34,11 @@
 <button type="button" data-start="2" aria-pressed="false">In 2 <span>min</span></button>
 <button type="button" data-start="10" aria-pressed="true">In 10 <span>min</span></button>
 <button type="button" data-start="time" aria-pressed="false">At a time</button>
+<button type="button" data-start="dawn" aria-pressed="false">At dawn</button>
 </div>
 <div id="time-field" class="time-field" hidden><label for="time">Your local time</label><input id="time" type="datetime-local" aria-describedby="time-error"></div>
+<div id="dawn-field" class="time-field" hidden><label for="morning">Which morning?</label><input id="morning" type="date" aria-describedby="dawn-note time-error">
+<p id="dawn-note" class="small-note">Everyone sits at their own sunrise, so the sit follows the light around the world. When it reaches you, the lines of those it reached before you are already there.</p></div>
 <p id="time-error" class="error" role="alert"></p>
 </fieldset>
 <div class="for-field">
@@ -53,6 +57,13 @@
 </div>
 <div id="sharing" data-view="arriving here over">
 <button id="share" type="button" class="secondary">Share the link</button>
+</div>
+<div data-view="arriving over">
+<div id="dawn-help" hidden>
+<button id="remind" type="button" class="secondary">Add it to my calendar</button>
+<p id="find-note" class="small-note"><span id="find-text"></span> <button id="find-dawn" type="button">Find my own sunrise</button></p>
+<div id="dawn-by-hand" class="time-field" hidden><label for="own-dawn">When does the sun rise where you are?</label><input id="own-dawn" type="time"></div>
+</div>
 </div>
 <div data-view="here">
 <button id="stand" type="button" class="text-button">Leave quietly</button>

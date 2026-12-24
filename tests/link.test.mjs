@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { makeSit, toHash, fromHash, toGift, fromGift, isName, isWord, endsAt, phaseAt, untilText, lengthText, peopleText, feltRange } from '../dist/sit/link.mjs';
+import { makeSit, makeDawn, noonOn, toHash, fromHash, toGift, fromGift, isName, isWord, endsAt, phaseAt, untilText, lengthText, peopleText, feltRange } from '../dist/sit/link.mjs';
 
 const start = Date.UTC(2026, 11, 24, 18, 0, 0);
 const sit = makeSit(start + 400, 20);
@@ -20,8 +20,17 @@ for (const bad of ['', 'two words', '<b>', 'a'.repeat(21), '7']) assert.ok(!isWo
 const secret = name => Buffer.from(name).toString('base64url');
 assert.equal(fromHash(`#${sit.id}.tj3abc.${secret('<img src=x>')}.20`), null, 'A link cannot smuggle in anything but a name');
 
+for (const name of ['', 'Γιαγιά Ελένη']) {
+  const dawn = makeDawn('2026-12-25', 20, name);
+  assert.match(toHash(dawn), /^#[\w.-]+\d$/);
+  assert.deepEqual(fromHash(toHash(dawn)), dawn, 'A dawn is carried as its morning alone');
+}
+for (const bad of ['20261301', '20260231', '2026122', '202612255', '00000000']) assert.equal(fromHash(`#${sit.id}.dawn-${bad}.20`), null, bad);
+assert.equal(new Date(noonOn('2026-12-25')).getHours(), 12);
+
 const gift = { startsAt: start, minutes: 20, people: [[4, 'φως'], [0, ''], [29, 'rain'], [11, "l'eau"]] };
 assert.deepEqual(fromGift(toGift(gift)), gift, 'A gift is carried whole by its link');
+assert.deepEqual(fromGift(toGift({ dawn: '2026-12-25', minutes: 20, people: gift.people })), { dawn: '2026-12-25', minutes: 20, people: gift.people });
 const everyone = { startsAt: start, minutes: 45, people: Array.from({ length: 30 }, (_, seat) => [seat, 'ευγνωμοσύνη']) };
 assert.deepEqual(fromGift(toGift(everyone)), everyone);
 assert.ok(toGift(everyone).length < 1200, 'Even the fullest gift fits in a message');

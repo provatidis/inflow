@@ -3,8 +3,9 @@ import { createSea } from './sea.mjs';
 import { createWater } from './water.mjs';
 import { joinRelay } from './relay.mjs';
 import { receive } from './gift.mjs';
-import { LENGTHS, makeSit, toHash, fromHash, toGift, fromGift, isName, isWord, endsAt, phaseAt, untilText, lengthText, numberText, peopleText, feltRange, LINES_STAY } from './link.mjs';
-import { $, write, show, dayText, openSound, float, share, savePicture } from './page.mjs';
+import { ownDawn, keepDawn, dawnOn, dawnNow, journeyOf } from './dawn.mjs';
+import { LENGTHS, makeSit, makeDawn, noonOn, toHash, fromHash, toGift, fromGift, isName, isWord, endsAt, phaseAt, untilText, lengthText, numberText, peopleText, feltRange, LINES_STAY } from './link.mjs';
+import { $, write, show, dayText, openSound, float, share, remind, savePicture } from './page.mjs';
 
 const sit = fromHash(location.hash);
 const gift = fromGift(location.hash);
@@ -39,6 +40,7 @@ function make() {
     start = button.dataset.start;
     press($('starts'), button);
     $('time-field').hidden = start !== 'time';
+    $('dawn-field').hidden = start !== 'dawn';
     $('time-error').textContent = '';
     if (start === 'time') {
       if (!$('time').value) {
@@ -47,13 +49,22 @@ function make() {
       }
       $('time').focus();
     }
+    if (start === 'dawn' && !$('morning').value) {
+      const today = isoDay(new Date());
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      $('morning').value = ownDawn('', today).time > Date.now() ? today : isoDay(tomorrow);
+    }
   });
   $('make').addEventListener('submit', event => {
     event.preventDefault();
-    const startsAt = start === 'time' ? new Date($('time').value).getTime() : Date.now() + Number(start) * 60000;
+    const dawn = start === 'dawn';
+    const startsAt = dawn ? ($('morning').value ? ownDawn('', $('morning').value).time : NaN)
+      : start === 'time' ? new Date($('time').value).getTime() : Date.now() + Number(start) * 60000;
     if (!(startsAt > Date.now()) || startsAt > Date.now() + 60 * 86400000) {
-      $('time-error').textContent = 'Choose a time in the next two months.';
-      $('time').focus();
+      $('time-error').textContent = !dawn ? 'Choose a time in the next two months.'
+        : $('morning').value === isoDay(new Date()) ? 'Today the sun has already risen where you are. Choose another morning.' : 'Choose a morning in the next two months.';
+      $(dawn ? 'morning' : 'time').focus();
       return;
     }
     const name = $('name').value.trim().replace(/\s+/g, ' ');
@@ -62,17 +73,25 @@ function make() {
       $('name').focus();
       return;
     }
-    location.hash = toHash(makeSit(startsAt, minutes, name));
+    location.hash = toHash(dawn ? makeDawn($('morning').value, minutes, name) : makeSit(startsAt, minutes, name));
   });
   if (location.hash === '#for') $('name').focus();
+}
+
+// A day as a date field writes it, on the local calendar.
+function isoDay(date) {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(part => String(part).padStart(2, '0')).join('-');
 }
 
 // Attending a sit, or sitting later with the lines of those who did
 
 const SETTLING = 16000;
 
-function attend({ id, startsAt: firstStart, minutes, name }) {
-  const firstEnding = endsAt({ startsAt: firstStart, minutes });
+function attend({ id, startsAt: start, dawn, minutes, name }) {
+  // A sit at dawn has no single start. It begins for each person at their own sunrise.
+  let sunrise = dawn ? ownDawn(id, dawn) : null;
+  let firstStart = dawn ? sunrise.time : start;
+  let firstEnding = endsAt({ startsAt: firstStart, minutes });
   let startsAt = firstStart;
   let ending = firstEnding;
   const length = lengthText(minutes * 60);
@@ -97,8 +116,12 @@ function attend({ id, startsAt: firstStart, minutes, name }) {
   // The lines left by everyone who has sat here, with their age in days.
   let echoes = new Map();
   let echoing = false;
-  const cameLater = () => startsAt >= firstEnding;
+  const cameLater = () => startsAt > firstStart;
   const clock = () => Date.now() + clockOffset;
+  const journey = dawn ? journeyOf(dawn) : null;
+  const passing = () => Boolean(dawn) && clock() < journey.ends;
+  // At dawn nobody's time runs on without you, so you always get the full length.
+  const missed = () => clock() >= (dawn ? firstStart : firstEnding);
 
   $('make').hidden = true;
   $('water').hidden = false;
@@ -262,7 +285,7 @@ function attend({ id, startsAt: firstStart, minutes, name }) {
   $('take-seat').addEventListener('click', async () => {
     const sound = await readyAudio();
     stayAwake();
-    if (clock() >= firstEnding) settleAmongEchoes();
+    if (missed()) settleAmongEchoes();
     seated = true;
     stoodUp = false;
     seatedAt = clock();
@@ -325,9 +348,66 @@ function attend({ id, startsAt: firstStart, minutes, name }) {
   for (const button of [$('share'), $('share-again')]) {
     button.addEventListener('click', () => share({
       title: name ? `Sit for ${name}` : 'Sit together',
-      text: clock() < firstEnding ? `${length} ${together}, ${when()}.` : `${length} ${together}, whenever you like. The lines of those who sat are still there.`,
+      text: passing() ? `${length} ${together}, each of us at our own sunrise, on ${dayText(noonOn(dawn))}.`
+        : !missed() ? `${length} ${together}, ${when()}.` : `${length} ${together}, whenever you like. The lines of those who sat are still there.`,
       url: page + location.hash,
     }, button));
+  }
+
+  // Your own sunrise
+
+  function riseAt(found) {
+    sunrise = keepDawn(id, found);
+    if (seated) return;
+    startsAt = firstStart = found.time;
+    ending = firstEnding = endsAt({ startsAt, minutes });
+    update();
+  }
+  function byHand() {
+    $('own-dawn').value = new Date(firstStart - new Date(firstStart).getTimezoneOffset() * 60000).toISOString().slice(11, 16);
+    $('dawn-by-hand').hidden = false;
+    $('find-note').hidden = true;
+  }
+  if (dawn) {
+    document.body.classList.add('dawn');
+    document.body.style.setProperty('--length', `${seconds}s`);
+    $('dawn-help').hidden = false;
+    $('remind').addEventListener('click', () => remind({ id, startsAt, minutes, title: name ? `Sit for ${name} at dawn` : 'Sit together at dawn', url: page + location.hash }));
+    $('find-dawn').addEventListener('click', () => {
+      if (!navigator.geolocation) { byHand(); return; }
+      $('find-dawn').disabled = true;
+      navigator.geolocation.getCurrentPosition(({ coords }) => {
+        $('find-dawn').disabled = false;
+        riseAt(dawnOn(dawn, { north: coords.latitude, east: coords.longitude }));
+      }, byHand, { maximumAge: 86400000, timeout: 15000 });
+    });
+    $('own-dawn').addEventListener('change', () => {
+      const time = new Date(`${dawn}T${$('own-dawn').value}`).getTime();
+      if (Number.isFinite(time)) riseAt({ time, sun: 'rises' });
+    });
+  }
+  const place = () => sunrise.name ? `in ${sunrise.name}` : 'where you are';
+  function dawnText(until) {
+    const where = place()[0].toUpperCase() + place().slice(1);
+    const soon = until === 'in a moment' ? until : `${until}, ${when()}`;
+    return sunrise.sun === 'below' ? `${where} the sun stays below the horizon that day. You sit when it comes closest, ${soon}.`
+      : sunrise.sun === 'above' ? `${where} the sun never sets that day. You sit when it is lowest, ${soon}.`
+      : sunrise.name || sunrise.exact ? `${where} the sun rises ${soon}.`
+      : `Your browser doesn't say where you are, so this is a guess: the sun rises ${soon}.`;
+  }
+  const dawnToday = () => new Date(firstStart).toDateString() === new Date(clock()).toDateString();
+  function passedText() {
+    if (!dawnToday()) return `This dawn was on ${dayText(noonOn(dawn))}. `;
+    if (!sunrise.name && !sunrise.exact) return 'The sun has probably risen where you are. ';
+    return sunrise.sun === 'rises' ? `The sun rose ${place()} at ${timeText(firstStart)}. ` : 'Your time in this dawn has passed. ';
+  }
+  // Where the dawn is at this moment, looked up once a minute.
+  let dawnIs = '';
+  let lookedAt = -Infinity;
+  function whereDawnIs() {
+    const now = clock();
+    if (Math.abs(now - lookedAt) >= 60000) { lookedAt = now; dawnIs = now < journey.begins ? `This dawn begins over the Pacific ${untilText(journey.begins - now)}.` : dawnNow(now); }
+    return dawnIs;
   }
 
   // Returning
@@ -372,7 +452,8 @@ function attend({ id, startsAt: firstStart, minutes, name }) {
       : ` The same ${sat() === 60 ? 'minute' : actual}, ${numberText(different)} different lengths.`));
     if (name) offer();
     $('stay-note').hidden = !reached;
-    write('stay-text', cameLater() ? `Whoever comes next will sit with your line too, for ${LINES_STAY} days.`
+    write('stay-text', passing() && !cameLater() ? `${whereDawnIs()} Whoever it reaches next will sit with your line too, and it stays for ${LINES_STAY} days.`
+      : cameLater() || dawn ? `Whoever comes next will sit with your line too, for ${LINES_STAY} days.`
       : `Someone missed it? The same link stays open, and they can sit with your ${water.seats().length === 1 ? 'line' : 'lines'}. Each line stays for ${LINES_STAY} days.`);
     keep();
   }
@@ -382,7 +463,7 @@ function attend({ id, startsAt: firstStart, minutes, name }) {
   const people = () => water.seats().map(seat => [seat, answers.get(seat) ?? null, words.get(seat) ?? '']);
   function offer() {
     const all = people();
-    const link = page + toGift({ startsAt, minutes, people: all.map(([seat, , word]) => [seat, word]) });
+    const link = page + toGift({ startsAt, dawn: cameLater() ? undefined : dawn, minutes, people: all.map(([seat, , word]) => [seat, word]) });
     $('see-gift').href = link;
     const spoken = all.filter(([, , word]) => word).length;
     const lines = all.length === 1 ? 'your line' : `${numberText(all.length)} lines`;
@@ -425,9 +506,10 @@ function attend({ id, startsAt: firstStart, minutes, name }) {
 
   $('save-picture').addEventListener('click', () => {
     const everyone = water.seats().length;
+    const day = dawn && !cameLater() ? `at dawn, ${dayText(startsAt)}` : dayText(startsAt);
     savePicture(water.picture(name
-      ? { title: `${peopleText(everyone)} sat for ${name}`, detail: `${length}, ${dayText(startsAt)}` }
-      : { title: `${lengthText(sat())}${everyone > 1 ? ', together' : ''}`, detail: dayText(startsAt) }), startsAt);
+      ? { title: `${peopleText(everyone)} sat for ${name}`, detail: `${length}, ${day}` }
+      : { title: `${lengthText(sat())}${everyone > 1 ? ', together' : ''}`, detail: day[0].toUpperCase() + day.slice(1) }), startsAt);
   });
   $('another').addEventListener('click', () => { location.href = location.pathname; });
 
@@ -436,7 +518,7 @@ function attend({ id, startsAt: firstStart, minutes, name }) {
   function when() {
     const date = new Date(startsAt);
     const today = date.toDateString() === new Date().toDateString();
-    const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(date);
+    const time = timeText(startsAt);
     return today ? `at ${time}` : `${new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(date)} at ${time}`;
   }
 
@@ -444,7 +526,7 @@ function attend({ id, startsAt: firstStart, minutes, name }) {
     const now = clock();
     const phase = kept ? 'over' : phaseAt({ startsAt, minutes }, now);
     const next = phase === 'arriving' ? (seated ? 'here' : 'arriving')
-      : phase === 'sitting' ? (seated ? 'sitting' : 'begun')
+      : phase === 'sitting' ? (seated ? 'sitting' : dawn ? 'over' : 'begun')
       : seated && mine !== null ? (felt === null ? 'asking' : 'telling') : 'over';
     if (phase === 'over' && seated && mine !== null && !sitters) {
       sitters = present;
@@ -454,10 +536,11 @@ function attend({ id, startsAt: firstStart, minutes, name }) {
     const until = untilText(startsAt - now);
     if (next === 'arriving') {
       write('heading', stoodUp ? 'You left quietly.' : 'Your place is waiting.');
-      write('detail', `${length} ${together}, ${until === 'in a moment' ? 'beginning in a moment' : `beginning ${until}, ${when()}`}.`);
+      write('detail', dawn ? `${length} ${together}, each at your own sunrise. ${dawnText(until)}`
+        : `${length} ${together}, ${until === 'in a moment' ? 'beginning in a moment' : `beginning ${until}, ${when()}`}.`);
     } else if (next === 'here') {
       write('heading', "You're here.");
-      write('detail', until === 'in a moment' ? 'The bell rings in a moment. Let your eyes close.' : `Settle in. The bell rings ${until}, ${when()}.`);
+      write('detail', until === 'in a moment' ? 'The bell rings in a moment. Let your eyes close.' : `Settle in. The bell rings ${sunrise?.sun === 'rises' ? 'with the sunrise, ' : ''}${until}, ${when()}.`);
     } else if (next === 'sitting') {
       write('heading', 'Sitting.');
       write('detail', 'The silence will tell you when it ends.');
@@ -470,11 +553,11 @@ function attend({ id, startsAt: firstStart, minutes, name }) {
     } else if (next === 'over') {
       const before = echoes.size;
       const now = present.filter(seat => !echoes.has(seat)).length;
-      write('heading', stoodUp ? 'You left quietly.' : before ? `${peopleText(before)} sat here${name ? ` for ${name}` : ''}.` : 'This sit has ended.');
-      write('detail', (before ? `Their ${before === 1 ? 'line is' : 'lines are'} still on the water. Sit the same ${minutes === 1 ? 'minute' : length}, and yours will stay with ${before === 1 ? 'it' : 'them'}.`
+      write('heading', stoodUp ? 'You left quietly.' : before ? `${peopleText(before)} sat here${name ? ` for ${name}` : ''}.` : dawn ? 'Your dawn has passed.' : 'This sit has ended.');
+      write('detail', (dawn ? passedText() : '') + (before ? `Their ${before === 1 ? 'line is' : 'lines are'} still on the water. Sit the same ${minutes === 1 ? 'minute' : length}, and yours will stay with ${before === 1 ? 'it' : 'them'}.`
         : reached === null ? 'Looking for the lines of those who sat here.'
-        : `${reached ? 'No lines are left on the water' : "You can't sense those who sat here right now"}, but you can still sit here for ${length}.`)
-        + (now === 0 ? '' : now === 1 ? ' Someone is sitting here now.' : ` ${peopleText(now)} are sitting here now.`));
+        : `${reached ? (dawn && dawnToday() ? 'No lines are on the water yet' : 'No lines are left on the water') : "You can't sense those who sat here right now"}, but you can still sit here for ${length}.`)
+        + (now === 0 ? '' : now === 1 ? ` Someone is ${dawn ? '' : 'sitting '}here now.` : ` ${peopleText(now)} are ${dawn ? '' : 'sitting '}here now.`));
     }
     write('take-seat', next === 'over' ? (echoes.size ? 'Sit with them' : 'Sit here')
       : next === 'begun' ? (stoodUp ? 'Come back quietly' : 'Join quietly') : 'Take your seat');
@@ -484,6 +567,20 @@ function attend({ id, startsAt: firstStart, minutes, name }) {
         : next === 'over' ? ''
         : reached === false ? "You can't sense the others right now. The sit still begins on time."
         : next === 'here' ? 'Keep this page open, with the sound on.' : '');
+    }
+    if (dawn) {
+      const early = echoes.size;
+      const where = passing() ? whereDawnIs() : '';
+      const about = next === 'arriving' && early ? `${peopleText(early)} ${early === 1 ? 'has' : 'have'} sat with this dawn already.` : '';
+      $('wave').hidden = !['arriving', 'here', 'over'].includes(next) || echoing || !(about || where);
+      write('wave', [about, where].filter(Boolean).join(' '));
+      $('remind').hidden = next !== 'arriving' || startsAt - now < 1800000;
+      // Time zones are wide, so your own sunrise may still be ahead when the guess has passed.
+      const tooLate = now > firstStart + 10800000;
+      write('find-text', sunrise.exact ? '' : `${sunrise.name ? `Not in ${sunrise.name}? ` : ''}Your location never leaves this page.`);
+      write('find-dawn', sunrise.exact ? 'Find my sunrise again' : 'Find my own sunrise');
+      if (tooLate) $('dawn-by-hand').hidden = true;
+      $('find-note').hidden = tooLate || !$('dawn-by-hand').hidden;
     }
     if (next === view) return;
     const before = view;
@@ -517,6 +614,9 @@ function attend({ id, startsAt: firstStart, minutes, name }) {
   setInterval(tick, 200);
 }
 
+function timeText(time) {
+  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(time);
+}
 function pastSits() {
   try { return JSON.parse(localStorage.getItem('in-flow-sea')) ?? []; } catch { return []; }
 }

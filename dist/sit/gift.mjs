@@ -1,6 +1,6 @@
 import { voices, strike } from './bell.mjs';
 import { createWater } from './water.mjs';
-import { lengthText, peopleText } from './link.mjs';
+import { lengthText, peopleText, noonOn } from './link.mjs';
 import { $, write, show, dayText, openSound, float, savePicture } from './page.mjs';
 
 const FIRST_LINE = 1200;
@@ -8,18 +8,20 @@ const BETWEEN_WORDS = 2400;
 
 // What someone finds when others have sat for them. The bright line is theirs, and everyone
 // who sat gathers around it.
-export function receive({ startsAt, minutes, people }) {
+export function receive({ startsAt, dawn, minutes, people }) {
   const seats = people.map(([seat]) => seat);
   const words = people.filter(([, word]) => word);
   const length = lengthText(minutes * 60);
   const together = `${peopleText(seats.length)} sat for you`;
+  if (dawn) startsAt = noonOn(dawn);
+  const day = dayText(startsAt).replaceAll(' ', '\u00a0');
 
   $('make').hidden = true;
   $('water').hidden = false;
   $('controls').hidden = false;
   document.title = 'in flow — For you';
   write('heading', `${together}.`);
-  write('detail', `${length} of silence, on ${dayText(startsAt).replaceAll(' ', '\u00a0')}. The bright line is you.`);
+  write('detail', `${length} of silence, ${dawn ? 'around the dawn of' : 'on'} ${day}. The bright line is you.`);
   show('gift');
 
   const water = createWater($('water'), $('lines'), { lit: true });
@@ -46,6 +48,6 @@ export function receive({ startsAt, minutes, people }) {
     } else write('note', 'Sound is unavailable in this browser.');
     water.ring(tones);
   });
-  $('save-gift').addEventListener('click', () => savePicture(water.picture({ title: together, detail: `${length}, ${dayText(startsAt)}`, words }), startsAt));
+  $('save-gift').addEventListener('click', () => savePicture(water.picture({ title: together, detail: `${length}, ${dawn ? 'around the dawn of ' : ''}${dayText(startsAt)}`, words }), startsAt));
   $('pass-on').addEventListener('click', () => { location.hash = 'for'; });
 }
