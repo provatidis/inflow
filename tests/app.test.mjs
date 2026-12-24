@@ -6,13 +6,15 @@ import * as timer from '../dist/timer.mjs';
 // Exercise the shipped app against its real HTML IDs and event handlers.
 // This DOM harness does not replace visual or device testing.
 const html = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
-const source = readFileSync(new URL('../dist/app.mjs', import.meta.url), 'utf8').replace(/^import[\s\S]*?from '\.\/timer\.mjs';/, '');
+const read = name => readFileSync(new URL(`../dist/${name}`, import.meta.url), 'utf8');
+const source = read('waves.mjs').replace(/^export /gm, '') + read('app.mjs').replace(/^import[\s\S]*?from '\.\/timer\.mjs';\nimport .* from '\.\/waves\.mjs';/, '');
 
-function app(saved = {}, { sound = false, saving = true } = {}) {
+function app(saved = {}, { sound = false, saving = true, calm = false } = {}) {
   let now = 10000;
   let tick;
   const storage = new Map(Object.entries(saved));
   const tones = [];
+  let frame = null;
   const doc = { hidden: false, activeElement: null, listeners: {} };
   class Element {
     constructor(tag, attrs = {}) {
@@ -75,13 +77,14 @@ function app(saved = {}, { sound = false, saving = true } = {}) {
     createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} }; }
   }
   const bindings = { ...timer };
-  for (const name of ['elapsed', 'remaining', 'overtime', 'advance', 'begin', 'pause', 'resume']) bindings[name] = (state, at = now) => timer[name](state, at);
+  for (const name of ['elapsed', 'remaining', 'overtime', 'settled', 'advance', 'begin', 'pause', 'resume']) bindings[name] = (state, at = now) => timer[name](state, at);
   bindings.restore = (state, legacy, at = now) => timer.restore(state, legacy, at);
   const context = vm.createContext({
     ...bindings, document: doc, window: sound ? { AudioContext: Audio } : {},
     Date: { now: () => now },
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => { if (!saving) throw Error('Storage unavailable'); storage.set(key, value); } },
-    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    matchMedia: query => ({ matches: calm && query.includes('reduced-motion'), addEventListener() {} }),
+    requestAnimationFrame: next => { assert.equal(frame, null, 'Only one frame is ever asked for'); frame = next; },
     setInterval: handler => { tick = handler; },
   });
   vm.runInContext(source, context, { filename: 'dist/app.mjs' });
@@ -90,6 +93,12 @@ function app(saved = {}, { sound = false, saving = true } = {}) {
     state: () => JSON.parse(storage.get('in-flow-v3')),
     storage: () => Object.fromEntries(storage), doc, tones,
     tick: milliseconds => { now += milliseconds; tick(); },
+    // Lets the page draw for a while, and tells how many frames it asked for.
+    draw: seconds => {
+      let drawn = 0;
+      for (const end = now + seconds * 1000; frame && now < end; now += 40) { const next = frame; frame = null; next(now); drawn += 1; }
+      return drawn;
+    },
   };
 }
 
@@ -260,6 +269,47 @@ await ui.get('felt-form').emit('submit');
 assert.equal(ui.get('felt-title').textContent, 'It was 15 minutes.');
 assert.equal(ui.get('felt-detail').textContent, 'It felt like 1 hour to you.\nIt held more than the clock could count.');
 
+// The water keeps the time while the clock is hidden.
+const waves = () => ['upper-wave', 'lower-wave'].map(id => ui.get(id).getAttribute('d'));
+const roughness = () => {
+  const heights = waves()[0].slice(1).split('L').map(point => Number(point.split(' ')[1]));
+  return heights.slice(2).reduce((sum, height, i) => sum + Math.abs(height - 2 * heights[i + 1] + heights[i]), 0);
+};
+ui = app({ 'in-flow-v3': JSON.stringify({ ...timer.freshState(), minutes: 60 }) });
+await ui.get('session-form').emit('submit');
+ui.tick(500);
+assert.equal(ui.draw(2), 0, 'No water is drawn while the clock is in view');
+await ui.get('hide-time').emit('click');
+assert.match(ui.get('quiet-label').textContent, /The water settles/);
+assert.ok(ui.draw(2) > 40);
+const atFirst = roughness();
+ui.tick(30 * 60000);
+ui.draw(10);
+const halfway = roughness();
+ui.tick(30 * 60000);
+ui.draw(12);
+const atLast = roughness();
+assert.ok(atFirst > halfway * 1.5 && halfway > atLast * 2, `The water settles: ${atFirst}, ${halfway}, ${atLast}`);
+assert.equal(ui.get('quiet-label').textContent, "Finish whenever you're ready.");
+await ui.get('pause').emit('click');
+assert.ok(ui.draw(20) < 200, 'When time stands still, so does the water');
+const stopped = waves();
+ui.tick(500);
+assert.equal(ui.draw(5), 0);
+assert.deepEqual(waves(), stopped);
+await ui.get('pause').emit('click');
+assert.ok(ui.draw(1) > 20);
+assert.notDeepEqual(waves(), stopped);
+await ui.get('hide-time').emit('click');
+assert.ok(ui.draw(5) <= 1, 'Showing the time again lets the water go');
+
+ui = app({ 'in-flow-v3': JSON.stringify({ ...timer.freshState(), hideTime: true }) }, { calm: true });
+await ui.get('session-form').emit('submit');
+assert.equal(ui.draw(5), 0, 'Someone who prefers less motion sees still water');
+const before = roughness();
+ui.tick(20 * 60000);
+assert.ok(roughness() < before, 'It still settles as the time passes');
+
 ui = app({}, { saving: false });
 assert.match(ui.get('storage-note').textContent, /Saving is unavailable/);
 const homeLink = ui.doc.querySelectorAll('.home-link')[0];
@@ -268,4 +318,4 @@ assert.equal(homeLink.getAttribute('href'), 'https://provatidis.com/');
 await ui.get('open-toggle').emit('click');
 await ui.get('session-form').emit('submit');
 assert.equal(ui.get('session').hidden, false, 'The timer must work when storage is blocked');
-console.log('Passed: app controls, quiet overtime, focus preservation, next-time notes across reload, open sessions, validation, firm endings, felt time, single chime, blocked storage, and home link.');
+console.log('Passed: app controls, quiet overtime, focus preservation, next-time notes across reload, open sessions, validation, firm endings, felt time, settling water, single chime, blocked storage, and home link.');

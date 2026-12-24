@@ -1,7 +1,8 @@
 import {
-  PRESETS, FELT_LENGTHS, validMinutes, elapsed, remaining, overtime, deadline,
+  PRESETS, FELT_LENGTHS, validMinutes, elapsed, remaining, overtime, settled, deadline,
   formatTime, durationText, spentText, feltText, advance, begin, pause, resume, end, finish, restore,
 } from './timer.mjs';
+import { createWater } from './waves.mjs';
 
 const $ = id => document.getElementById(id);
 const KEY = 'in-flow-v3';
@@ -15,6 +16,7 @@ let audioContext = null;
 let scheduled = [];
 let previewNodes = [];
 let finishRequested = 0;
+const water = createWater([$('upper-wave'), $('lower-wave')]);
 
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
@@ -193,7 +195,7 @@ function render(focus = false) {
     $('timer-face').querySelector('.ring').style.display = open ? 'none' : '';
     $('timer-face').hidden = state.hideTime;
     $('quiet-face').hidden = !state.hideTime;
-    $('quiet-label').textContent = paused ? 'Take your time.' : beyond ? "Finish whenever you're ready." : 'Your time is held.';
+    $('quiet-label').textContent = paused ? 'Take your time.' : beyond ? "Finish whenever you're ready." : 'Your time is held. The water settles as it passes.';
     $('hide-time').textContent = state.hideTime ? 'Show time' : 'Hide time';
     $('hide-time').setAttribute('aria-pressed', String(state.hideTime));
     $('pause').textContent = paused ? 'Resume' : 'Pause';
@@ -208,6 +210,8 @@ function render(focus = false) {
     if (lastPhase !== 'felt') askFelt();
     renderFelt();
   }
+  const watching = (state.phase === 'running' || paused) && state.hideTime;
+  water.show(watching ? { settled: settled(state, now), still: paused } : null);
   if (state.phase !== lastPhase) {
     if (focus || lastPhase !== null) {
       if (setup) $('setup-title').focus();

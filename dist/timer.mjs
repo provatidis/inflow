@@ -39,6 +39,13 @@ export function overtime(state, now = Date.now()) {
   return Math.max(0, Math.floor(elapsed(state, now) - state.total));
 }
 
+// How far the water has settled, from 0 to 1. With a chosen time it lies calm when that has come.
+// An open session has no end to settle towards, so it only grows calmer the longer you stay.
+export function settled(state, now = Date.now()) {
+  const spent = elapsed(state, now);
+  return state.mode === 'timed' ? Math.min(1, spent / state.total) : 1 - Math.exp(-spent / 1200);
+}
+
 export function deadline(state) {
   if (state.phase !== 'running' || state.mode !== 'timed' || state.markerReached) return null;
   return state.startedAt + state.total * 1000 - state.elapsedMs;

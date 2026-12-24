@@ -11,6 +11,7 @@
 - Open-ended sessions that count time spent until you choose to finish
 - A gentle time marker that keeps your session open, with an optional firm ending
 - A quiet session view with pause, resume, and a hideable clock
+- With the clock hidden, water keeps the time: two restless lines slowly settle, until at your chosen time they lie together as the app's own mark. In an open-ended session they only grow calmer the longer you stay
 - After a session with the clock hidden, one question: how long did that feel? Only then does it tell you how long it was
 - An optional end chime that sounds once at your chosen time
 - An optional next-time note, brought back as your starting point for the same activity
@@ -68,9 +69,11 @@ With Node.js 18 or later:
 
 ```sh
 node tests/timer.test.mjs
+node tests/waves.test.mjs
 node tests/app.test.mjs
 node --check dist/app.mjs
 node --check dist/timer.mjs
+node --check dist/waves.mjs
 ```
 
 The checks cover duration validation, timed and open-ended sessions, gentle and firm endings, felt time, precise pause/resume, alarm scheduling, next-time notes, session restoration, and migration from earlier versions. App checks use a small DOM harness against the shipped HTML and event handlers; device and visual testing are separate.
@@ -81,7 +84,9 @@ The checks cover duration validation, timed and open-ended sessions, gentle and 
 - `dist/styles.css`: responsive layouts and themes
 - `dist/app.mjs`: interactions, persistence, and optional chime
 - `dist/timer.mjs`: timer state and duration logic
+- `dist/waves.mjs`: the water that keeps the time while the clock is hidden
 - `tests/timer.test.mjs`: timer behavior checks
+- `tests/waves.test.mjs`: checks of the water's shape
 - `tests/app.test.mjs`: app interaction and persistence checks
 - `.github/workflows/pages.yml`: checks and publishes the app on GitHub Pages
 

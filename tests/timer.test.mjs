@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  freshState, validMinutes, elapsed, remaining, overtime, deadline,
+  freshState, validMinutes, elapsed, remaining, overtime, settled, deadline,
   formatTime, durationText, spentText, feltText, FELT_LENGTHS, advance, begin, pause, resume, end, finish, restore,
 } from '../dist/timer.mjs';
 
@@ -116,6 +116,13 @@ assert.equal(restore({ garbage: 1 }, null).phase, 'setup');
 assert.equal(restore({ ...freshState(), phase: 'running', startedAt: null }, null).phase, 'setup');
 assert.equal(restore({ ...freshState(), elapsedMs: -1 }, null).phase, 'setup');
 assert.equal(restore({ ...freshState(), bookmark: { step: 7 } }, null).bookmark, null);
+// The water settles with the time, and stands still in a pause.
+const timed = begin({ ...freshState(), minutes: 60 }, 1000);
+assert.deepEqual([0, 15, 30, 60, 90].map(minutes => settled(timed, 1000 + minutes * 60000)), [0, .25, .5, 1, 1]);
+assert.equal(settled(pause(timed, 1000 + 15 * 60000), 9e9), .25);
+const calmer = [0, 10, 25, 60, 180].map(minutes => settled(begin({ ...freshState(), mode: 'open' }, 1000), 1000 + minutes * 60000));
+assert.ok(calmer[0] === 0 && calmer.every((one, i) => !i || one > calmer[i - 1]) && calmer[2] > .6 && calmer[4] < 1, String(calmer));
+
 // Felt time. The session waits, unhurried, until it has been told how long it felt.
 const hidden = begin({ ...freshState(), mode: 'open', hideTime: true }, 1000);
 let ended = end(hidden, 1000 + 47 * 60000);
@@ -142,4 +149,4 @@ assert.deepEqual(FELT_LENGTHS, [...new Set(FELT_LENGTHS)].sort((a, b) => a - b))
 assert.match(feltText(45, 47 * 60), /kept the same time/);
 assert.match(feltText(50, 47 * 60), /It held more/);
 assert.match(feltText(90, 7200), /^It felt like 1 hour 30 minutes to you.\nThe rest slipped by unnoticed.$/);
-console.log('Passed: timed/open sessions, gentle/firm endings, precise pause/resume, reload, alarm deadlines, next-time notes, felt time, and v1/v2 migration.');
+console.log('Passed: timed/open sessions, gentle/firm endings, precise pause/resume, reload, alarm deadlines, next-time notes, felt time, settling water, and v1/v2 migration.');
