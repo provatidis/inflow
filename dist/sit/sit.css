@@ -55,7 +55,8 @@ a.brand {
   margin-top: 30px;
 }
 
-#starts {
+#starts,
+.sounds .duration-options {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
@@ -154,8 +155,7 @@ body[data-view=gift] .words span {
 .sit-controls .primary,
 .sit-controls > div > .secondary,
 .sit-controls > div > .text-button,
-.giving .primary,
-#remind {
+.giving .primary {
   width: 100%;
 }
 
@@ -272,6 +272,20 @@ body[data-view=gift] .words span {
   cursor: pointer;
 }
 
+/* What you hear while you sit */
+
+.sounds {
+  text-align: center;
+}
+
+.sounds .small-note {
+  margin: 0 0 10px;
+}
+
+.sounds .duration-options button {
+  font-size: 15px;
+}
+
 #stay-note {
   margin-top: 14px;
 }
@@ -299,8 +313,11 @@ body[data-view=gift] .words span {
   inset: 0;
   display: flex;
   align-items: flex-end;
+  align-content: flex-end;
   justify-content: center;
-  padding: 0 24px calc(40px + env(safe-area-inset-bottom));
+  flex-wrap: wrap;
+  gap: 0 8px;
+  padding: 0 16px calc(40px + env(safe-area-inset-bottom));
   background: #04060c;
   opacity: 0;
   visibility: hidden;
@@ -315,7 +332,7 @@ body[data-view=sitting] .night {
 
 .night .text-button {
   min-height: 52px;
-  padding: 14px 24px;
+  padding: 14px 18px;
   color: #a4aec6;
   opacity: 0;
   pointer-events: none;
@@ -349,6 +366,12 @@ body.dawn .night .text-button {
 
 @keyframes brighten {
   to { opacity: 1; }
+}
+
+@media (max-height: 760px) {
+  body[data-view=here] .water {
+    min-height: 170px;
+  }
 }
 
 @media (max-width: 650px) {

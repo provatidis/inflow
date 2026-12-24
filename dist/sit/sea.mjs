@@ -26,9 +26,13 @@ function createNoise(context) {
 // The sound under a sit. Each person is one slow wave, tuned to the tone they bring to the bell,
 // so the sea thins a little when somebody leaves and nobody is singled out.
 export function createSea(context, destination) {
+  const all = context.createGain();
   const master = context.createGain();
-  master.gain.value = 0;
-  master.connect(destination);
+  const taste = context.createGain();
+  for (const way of [master, taste]) {
+    way.gain.value = 0;
+    all.connect(way).connect(destination);
+  }
   const noise = context.createBufferSource();
   noise.buffer = createNoise(context);
   noise.loop = true;
@@ -54,9 +58,9 @@ export function createSea(context, destination) {
     if (context.createStereoPanner) {
       const panner = context.createStereoPanner();
       panner.pan.value = Math.sin(seat * 2.399) * .7;
-      presence.connect(panner).connect(master);
+      presence.connect(panner).connect(all);
     } else {
-      presence.connect(master);
+      presence.connect(all);
     }
     tide.start(context.currentTime);
     return { presence, tide };
@@ -92,11 +96,17 @@ export function createSea(context, destination) {
       if (fullAt < fallAt) master.gain.setValueAtTime(1, fallAt);
       master.gain.linearRampToValueAtTime(0, silentAt);
     },
-    hush(seconds) { ramp(master.gain, 0, seconds); },
+    // A few seconds of it beforehand, apart from the course it will take during the sit.
+    listen() {
+      ramp(taste.gain, .9, 1.2);
+      taste.gain.setValueAtTime(.9, context.currentTime + 4);
+      taste.gain.linearRampToValueAtTime(0, context.currentTime + 6.5);
+    },
+    hush(seconds) { ramp(master.gain, 0, seconds); ramp(taste.gain, 0, Math.min(1, seconds)); },
     stop() {
       noise.stop();
       for (const { tide } of waves.values()) tide.stop();
-      master.disconnect();
+      all.disconnect();
     },
   };
 }

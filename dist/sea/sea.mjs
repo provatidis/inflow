@@ -10,7 +10,20 @@ let releasing = null;
 
 // Drawing
 
-function drawSea(context, area, { time, accent, unit = 1 }) {
+// How far each line has come forward, and how far the others have stepped back for it.
+const forward = new Map();
+let aside = 0;
+function turn(elapsed) {
+  const ease = stillness.matches ? 1 : 1 - Math.exp(-elapsed / .22);
+  aside += ((chosen ? 1 : 0) - aside) * ease;
+  if (chosen && !forward.has(chosen)) forward.set(chosen, 0);
+  for (const [line, near] of forward) {
+    const now = near + ((line === chosen ? 1 : 0) - near) * ease;
+    if (now < .01 && line !== chosen) forward.delete(line); else forward.set(line, now);
+  }
+}
+
+function drawSea(context, area, { time, accent, unit = 1, resting = false }) {
   context.strokeStyle = accent;
   context.lineCap = 'round';
   context.lineJoin = 'round';
@@ -20,9 +33,11 @@ function drawSea(context, area, { time, accent, unit = 1 }) {
     const place = placeOf(line, index, { width: area.width / unit, height: area.height / unit });
     const { nearness, scale, clear } = place;
     const seed = line.startsAt / 1000 % 97;
-    const strength = (.26 + .7 * nearness) * (chosen === line ? 1.6 : chosen === null ? clear : clear * .45);
+    const near = resting ? 0 : forward.get(line) ?? 0;
+    const calm = clear * (1 - .55 * (resting ? 0 : aside));
+    const strength = (.26 + .7 * nearness) * (calm + (1.6 - calm) * near);
     if (strength < .012) continue;
-    const width = (.9 + 2.5 * nearness) * (chosen === line ? 1.4 : 1);
+    const width = (.9 + 2.5 * nearness) * (1 + .4 * near);
     const step = (scale > .5 ? 4 : 3) / unit;
 
     const trace = (from, to, drift = 0, push = 0) => {
@@ -62,9 +77,12 @@ const paint = canvas.getContext('2d');
 const stillness = matchMedia('(prefers-reduced-motion: reduce)');
 let size = { width: 0, height: 0 };
 let last = -Infinity;
+let drawnAt = 0;
 
 function draw(now = 0) {
   if (!size.width || !size.height) return;
+  turn(Math.min(.1, Math.max(0, now - drawnAt) / 1000));
+  drawnAt = now;
   paint.clearRect(0, 0, size.width, size.height);
   drawSea(paint, size, { time: stillness.matches ? 0 : now / 1000, accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() });
 }
@@ -149,13 +167,12 @@ $('save-picture').addEventListener('click', () => {
   context.fillStyle = '#0c1120';
   context.fillRect(0, 0, card.width, card.height);
   context.save();
-  chosen = null;
   const area = { width: 2160, height: 2300 };
   const unit = 4;
   // A young sea has open water above it, so it is raised towards the middle of the picture.
   const farthest = placeOf(lines.at(-1), lines.length - 1, { width: area.width / unit, height: area.height / unit });
   context.translate(120, 200 - (farthest.y * unit - area.height * .14) / 2);
-  drawSea(context, area, { time: 0, accent: '#a6b6ff', unit });
+  drawSea(context, area, { time: 0, accent: '#a6b6ff', unit, resting: true });
   context.restore();
   context.textAlign = 'center';
   context.fillStyle = '#eaf0ff';

@@ -55,12 +55,18 @@
 <div data-view="arriving begun over">
 <button id="take-seat" type="button" class="primary">Take your seat</button>
 </div>
+<div data-view="here">
+<div id="sounds" class="sounds" role="group" aria-labelledby="sounds-label" hidden>
+<p id="sounds-label" class="small-note">What would you like to hear while you sit?</p>
+<div class="duration-options"><button id="with-sea" type="button" aria-pressed="true">The sea</button><button id="bell-only" type="button" aria-pressed="false">Only the bell</button></div>
+</div>
+</div>
 <div id="sharing" data-view="arriving here over">
 <button id="share" type="button" class="secondary">Share the link</button>
+<button id="remind" type="button" class="secondary" hidden>Add it to my calendar</button>
 </div>
 <div data-view="arriving over">
 <div id="dawn-help" hidden>
-<button id="remind" type="button" class="secondary">Add it to my calendar</button>
 <p id="find-note" class="small-note"><span id="find-text"></span> <button id="find-dawn" type="button">Find my own sunrise</button></p>
 <div id="dawn-by-hand" class="time-field" hidden><label for="own-dawn">When does the sun rise where you are?</label><input id="own-dawn" type="time"></div>
 </div>
@@ -102,6 +108,6 @@
 </div>
 <p id="announcement" class="sr-only" role="status" aria-live="polite"></p>
 </main>
-<div id="night" class="night"><button id="leave" type="button" class="text-button">Leave quietly</button></div>
+<div id="night" class="night"><button id="quiet-sea" type="button" class="text-button" hidden>Quiet the sea</button><button id="leave" type="button" class="text-button">Leave quietly</button></div>
 </body>
 </html>

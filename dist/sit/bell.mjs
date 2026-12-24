@@ -1,6 +1,6 @@
 export const SEATS = 30;
 
-// The strike note. in flow's own chime is this note's second and third partials (528 and 792 Hz).
+// The strike note.
 const ROOT = 264;
 
 // The first twelve seats each hold one partial of the bell.
@@ -56,6 +56,11 @@ export function voices(seats) {
     delay: index * step + (index ? Math.sin(index * 2.4) * step * .25 : 0),
     pan: index === 0 ? 0 : (index % 2 ? -1 : 1) * Math.min(.75, .15 + Math.ceil(index / 2) * .05),
   }));
+}
+
+// The same bell from further away, for the end of a sit without the sea.
+export function closing(seats) {
+  return voices(seats).map(tone => ({ ...tone, level: tone.level * .5 }));
 }
 
 // One person's tone on its own, softly, for when they arrive.

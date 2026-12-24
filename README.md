@@ -13,8 +13,8 @@
 - A quiet session view with pause, resume, and a hideable clock
 - With the clock hidden, water keeps the time: two restless lines slowly settle, until at your chosen time they lie together as the app's own mark. In an open-ended session they only grow calmer the longer you stay
 - After a session with the clock hidden, one question: how long did that feel? Only then does it tell you how long it was
-- Your sea: every session of a minute or more leaves a line on the water, with no totals or streaks. The latest is nearest and older ones recede towards the horizon, without gaps for days away. Touch a line to remember it, let one or all of them go, or save the sea as a picture
-- An optional end chime that sounds once at your chosen time
+- Your sea: every session of a minute or more leaves a line on the water, with no totals or streaks. The latest is nearest and older ones recede towards the horizon, without gaps for days away. Touch a line to remember it, let one or all of them go, or save the sea as a picture. Every saved picture carries the app's address, small, at its foot
+- An optional bell that sounds once at your chosen time, the same bell that begins a sit
 - An optional next-time note, brought back as your starting point for the same activity
 - Light and dark themes
 - Browser-local saving for preferences and session recovery
@@ -22,9 +22,9 @@
 
 ## Sit together
 
-`dist/sit/` is a page for meditating with others, each in their own home. It is published at https://provatidis.com/inflow/sit/ and is not linked from the app yet.
+`dist/sit/` is a page for meditating with others, each in their own home. The app links to it below the Begin button, and it is published at https://provatidis.com/inflow/sit/.
 
-Someone chooses a length and a start and shares the link, which holds the whole sit. Each person is one line on the water and one tone in the bell that begins it. The screen goes dark, a quiet sea stands for everyone present, and the silence after it is the end. Then each person says how long it felt, may leave one word, and can keep the sit as a picture.
+Someone chooses a length and a start and shares the link, which holds the whole sit. Each person is one line on the water and one tone in the bell that begins it. The screen goes dark, a quiet sea stands for everyone present, and the silence after it is the end. Anyone who prefers silence can choose only the bell, before the sit or by touching the dark screen during it; the same bell then comes back softly to end their sit. Then each person says how long it felt, may leave one word, and can keep the sit as a picture.
 
 A sit can also be for someone. Their name travels in the link that the others receive. Afterwards any of the sitters can give them a second link, which opens to their own bright line with everyone who sat around it, the words that were left for them, and the bell those people make. That link holds everything it shows, but no name and nothing about how long the sit felt to anyone.
 
@@ -85,7 +85,7 @@ The checks cover duration validation, timed and open-ended sessions, gentle and 
 
 - `dist/index.html`: page structure and logo
 - `dist/styles.css`: responsive layouts and themes
-- `dist/app.mjs`: interactions, persistence, and optional chime
+- `dist/app.mjs`: interactions, persistence, and the optional bell
 - `dist/timer.mjs`: timer state and duration logic
 - `dist/waves.mjs`: the water that keeps the time while the clock is hidden
 - `dist/sea/`: the page with a line for every past session
@@ -103,8 +103,8 @@ The `Publish GitHub Pages` workflow checks the timer and publishes `dist/` to ht
 
 ## Local data and sound
 
-Intentions, preferences, and session state stay in each browser's local storage. They are not committed to this repository or shared with other visitors. Each session of a minute or more also leaves a line there: when it began, how long it was, where it paused, where your chosen time ended if you went on, and how long it felt if you answered. What the session was for is not kept with it. Your sea shows these lines beside the sits you have sat in the same browser, keeps the latest thousand, and lets you remove one or all of them. A browser or device going to sleep may delay the end chime.
+Intentions, preferences, and session state stay in each browser's local storage. They are not committed to this repository or shared with other visitors. Each session of a minute or more also leaves a line there: when it began, how long it was, where it paused, where your chosen time ended if you went on, and how long it felt if you answered. What the session was for is not kept with it. Your sea shows these lines beside the sits you have sat in the same browser, keeps the latest thousand, and lets you remove one or all of them. A browser or device going to sleep may delay the bell.
 
-Choose **Open ended** to count active time without an alarm. For a timed session, **When time is up** contains the chime and ending options. **Keep going when time is up** is on by default for new sessions; the clock shows additional time without moving you to another screen. Switch it off for a firm ending.
+Choose **Open ended** to count active time without an alarm. For a timed session, **When time is up** contains the bell and ending options. **Keep going when time is up** is on by default for new sessions; the clock shows additional time without moving you to another screen. Switch it off for a firm ending.
 
 When finishing, you can leave an optional starting point. Saving it brings that note back on your next visit for the same activity. Finishing without a note clears the previous starting point. Existing sessions from earlier app versions are migrated with their original timing behavior.

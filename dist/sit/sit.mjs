@@ -1,4 +1,4 @@
-import { SEATS, voices, greeting, strike } from './bell.mjs';
+import { SEATS, voices, closing, greeting, strike } from './bell.mjs';
 import { createSea } from './sea.mjs';
 import { createWater } from './water.mjs';
 import { joinRelay } from './relay.mjs';
@@ -153,6 +153,7 @@ function attend({ id, startsAt: start, dawn, minutes, name }) {
   let room = null;
   let sea = null;
   let bell = null;
+  let lastBell = null;
   let lateBell = null;
   let anchor = 0;
   let nextGreeting = 0;
@@ -165,7 +166,33 @@ function attend({ id, startsAt: start, dawn, minutes, name }) {
   const onAudio = moment => audio.currentTime + (moment - clock()) / 1000;
   const drift = () => audio.currentTime - clock() / 1000;
 
-  function compose() {
+  // While you sit you hear the sea, and the silence after it is the end. Or you hear nothing but the
+  // bell, which then comes back softly to end the sit.
+  let withSea = true;
+  try { withSea = localStorage.getItem('in-flow-sit-sound') !== 'bell'; } catch {}
+  function renderSound() {
+    $('with-sea').setAttribute('aria-pressed', String(withSea));
+    $('bell-only').setAttribute('aria-pressed', String(!withSea));
+    write('quiet-sea', withSea ? 'Quiet the sea' : 'Bring back the sea');
+    $('sounds').hidden = $('quiet-sea').hidden = !audio;
+  }
+  function chooseSound(sea) {
+    withSea = sea;
+    try { localStorage.setItem('in-flow-sit-sound', sea ? 'sea' : 'bell'); } catch {}
+    renderSound();
+    // Brought back in the middle of a sit, the sea returns soon after the touch that asked for it.
+    compose(clock() < startsAt ? undefined : 3);
+    update();
+  }
+  $('with-sea').addEventListener('click', () => {
+    chooseSound(true);
+    // A few seconds of it, unless the bell is about to ring.
+    if (startsAt - clock() > 8000) sea?.listen();
+  });
+  $('bell-only').addEventListener('click', () => chooseSound(false));
+  $('quiet-sea').addEventListener('click', () => { chooseSound(!withSea); stir(); });
+
+  function compose(riseFor = Math.min(14, seconds * .2)) {
     if (!seated || kept || audio?.state !== 'running') return;
     const now = clock();
     anchor = drift();
@@ -174,10 +201,17 @@ function attend({ id, startsAt: start, dawn, minutes, name }) {
       bell = strike(audio, room, voices(water.seats()), onAudio(startsAt));
     }
     if (now < ending) {
-      sea ??= createSea(audio, room);
-      sea.gather(water.seats(), 5);
-      sea.plan({ riseAt: onAudio(startsAt + 3000), riseFor: Math.min(14, seconds * .2), fallAt: onAudio(ending) - recede, fallFor: recede });
-      // If your eyes are still closed well after the silence, your own tone calls you softly.
+      lastBell?.fade(.05);
+      lastBell = null;
+      if (withSea) {
+        sea ??= createSea(audio, room);
+        sea.gather(water.seats(), now < startsAt ? .5 : 5);
+        sea.plan({ riseAt: onAudio(startsAt + 3000), riseFor, fallAt: onAudio(ending) - recede, fallFor: recede });
+      } else {
+        sea?.hush(2);
+        lastBell = strike(audio, room, closing(water.seats()), onAudio(ending), .05);
+      }
+      // If your eyes are still closed well after the end, your own tone calls you softly.
       lateBell?.fade(.05);
       lateBell = strike(audio, room, [greeting(mine)], onAudio(ending + 45000), .05);
     }
@@ -194,9 +228,10 @@ function attend({ id, startsAt: start, dawn, minutes, name }) {
 
   function hush() {
     bell?.fade(1);
+    lastBell?.fade(.05);
     lateBell?.fade(.05);
     sea?.hush(2);
-    bell = lateBell = null;
+    bell = lastBell = lateBell = null;
   }
 
   let wakeLock = null;
@@ -240,7 +275,9 @@ function attend({ id, startsAt: start, dawn, minutes, name }) {
         arrived.forEach(greet);
         if (arrived.length) $('announcement').textContent = 'Someone has arrived.';
         compose();
-      } else if (seated && phase === 'sitting') sea?.gather(water.seats(), 6);
+      } else if (seated && phase === 'sitting') {
+        if (withSea) sea?.gather(water.seats(), 6); else compose();
+      }
       update();
     },
     seat(seat) {
@@ -283,7 +320,8 @@ function attend({ id, startsAt: start, dawn, minutes, name }) {
   // Taking and leaving a seat
 
   $('take-seat').addEventListener('click', async () => {
-    const sound = await readyAudio();
+    await readyAudio();
+    renderSound();
     stayAwake();
     if (missed()) settleAmongEchoes();
     seated = true;
@@ -291,7 +329,6 @@ function attend({ id, startsAt: start, dawn, minutes, name }) {
     seatedAt = clock();
     relay.sit(token);
     update(true);
-    if (!sound) $('note').textContent = 'Sound is unavailable in this browser. The sit will still begin and end on time.';
     // Without the others, you still have a seat of your own.
     setTimeout(() => {
       if (!seated || mine !== null) return;
@@ -354,6 +391,8 @@ function attend({ id, startsAt: start, dawn, minutes, name }) {
     }, button));
   }
 
+  $('remind').addEventListener('click', () => remind({ id, startsAt, minutes, title: `${name ? `Sit for ${name}` : 'Sit together'}${dawn ? ' at dawn' : ''}`, url: page + location.hash }));
+
   // Your own sunrise
 
   function riseAt(found) {
@@ -372,7 +411,6 @@ function attend({ id, startsAt: start, dawn, minutes, name }) {
     document.body.classList.add('dawn');
     document.body.style.setProperty('--length', `${seconds}s`);
     $('dawn-help').hidden = false;
-    $('remind').addEventListener('click', () => remind({ id, startsAt, minutes, title: name ? `Sit for ${name} at dawn` : 'Sit together at dawn', url: page + location.hash }));
     $('find-dawn').addEventListener('click', () => {
       if (!navigator.geolocation) { byHand(); return; }
       $('find-dawn').disabled = true;
@@ -543,7 +581,7 @@ function attend({ id, startsAt: start, dawn, minutes, name }) {
       write('detail', until === 'in a moment' ? 'The bell rings in a moment. Let your eyes close.' : `Settle in. The bell rings ${sunrise?.sun === 'rises' ? 'with the sunrise, ' : ''}${until}, ${when()}.`);
     } else if (next === 'sitting') {
       write('heading', 'Sitting.');
-      write('detail', 'The silence will tell you when it ends.');
+      write('detail', withSea ? 'The silence will tell you when it ends.' : 'The bell will come back softly when it ends.');
     } else if (next === 'begun') {
       write('heading', stoodUp ? 'You left quietly.' : 'The sit has begun.');
       write('detail', stoodUp ? 'The others are still sitting. Your place is here if you want it.' : `${name ? `This one is for ${name}. ` : ''}You can still join, quietly.`);
@@ -566,15 +604,16 @@ function attend({ id, startsAt: start, dawn, minutes, name }) {
       write('note', full ? 'Every place in this sit is taken.'
         : next === 'over' ? ''
         : reached === false ? "You can't sense the others right now. The sit still begins on time."
-        : next === 'here' ? 'Keep this page open, with the sound on.' : '');
+        : next === 'here' && !audio ? 'Sound is unavailable in this browser. The sit will still begin and end on time.'
+        : next === 'here' ? 'Keep this page open, with the sound on. The screen will go dark. Touch it to change the sound or to leave.' : '');
     }
+    $('remind').hidden = next !== 'arriving' || startsAt - now < 1800000;
     if (dawn) {
       const early = echoes.size;
       const where = passing() ? whereDawnIs() : '';
       const about = next === 'arriving' && early ? `${peopleText(early)} ${early === 1 ? 'has' : 'have'} sat with this dawn already.` : '';
       $('wave').hidden = !['arriving', 'here', 'over'].includes(next) || echoing || !(about || where);
       write('wave', [about, where].filter(Boolean).join(' '));
-      $('remind').hidden = next !== 'arriving' || startsAt - now < 1800000;
       // Time zones are wide, so your own sunrise may still be ahead when the guess has passed.
       const tooLate = now > firstStart + 10800000;
       write('find-text', sunrise.exact ? '' : `${sunrise.name ? `Not in ${sunrise.name}? ` : ''}Your location never leaves this page.`);

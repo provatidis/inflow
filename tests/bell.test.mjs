@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { SEATS, STRENGTH, voice, voices, spread } from '../dist/sit/bell.mjs';
+import { SEATS, STRENGTH, voice, voices, closing, spread } from '../dist/sit/bell.mjs';
 
 const seats = Array.from({ length: SEATS }, (_, seat) => seat);
 assert.equal(new Set(seats.map(seat => voice(seat).frequency)).size, SEATS, 'No two seats share exactly the same tone');
@@ -13,6 +13,12 @@ for (let people = 1; people <= SEATS; people += 1) {
   assert.equal(tones[0].delay, 0);
   tones.slice(1).forEach((tone, index) => assert.ok(tone.delay > tones[index].delay));
 }
+
+// The bell that ends a sit without the sea is the same one, half as strong.
+const last = closing([7, 0, 3]);
+assert.deepEqual(last.map(({ frequency, delay }) => [frequency, delay]), voices([7, 0, 3]).map(({ frequency, delay }) => [frequency, delay]));
+assert.ok(Math.abs(Math.hypot(...last.map(({ level }) => level)) - STRENGTH / 2) < 1e-9);
+assert.deepEqual(closing([]), []);
 
 // The bell passes through any real group in about a second.
 for (const people of [10, 12, 20, 30]) assert.ok(Math.abs(spread(people) - 1) < .2);

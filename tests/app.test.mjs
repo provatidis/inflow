@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import * as timer from '../dist/timer.mjs';
+import { voices } from '../dist/sit/bell.mjs';
 
 // Exercise the shipped app against its real HTML IDs and event handlers.
 // This DOM harness does not replace visual or device testing.
 const html = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
 const read = name => readFileSync(new URL(`../dist/${name}`, import.meta.url), 'utf8');
-const source = read('waves.mjs').replace(/^export /gm, '') + read('app.mjs').replace(/^import[\s\S]*?from '\.\/timer\.mjs';\nimport .* from '\.\/waves\.mjs';/, '');
+const source = (read('waves.mjs') + read('sit/bell.mjs')).replace(/^export /gm, '') + read('app.mjs').replace(/^import[\s\S]*?from '\.\/timer\.mjs';\nimport .* from '\.\/waves\.mjs';\nimport .* from '\.\/sit\/bell\.mjs';/, '');
 
 function app(saved = {}, { sound = false, saving = true, calm = false } = {}) {
   let now = 10000;
@@ -71,10 +72,13 @@ function app(saved = {}, { sound = false, saving = true, calm = false } = {}) {
     get currentTime() { return now / 1000; }
     async resume() { this.state = 'running'; }
     createOscillator() {
-      const tone = { frequency: { value: 0 }, connect() {}, disconnect() {}, start(at) { tone.at = at; tones.push(tone); }, stop() {} };
+      const tone = { frequency: { value: 0 }, connect: to => to, start(at) { tone.at = at; tones.push(tone); }, stop(at) { tone.until = at; } };
       return tone;
     }
-    createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} }; }
+    sampleRate = 100;
+    createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: to => to }; }
+    createConvolver() { return { connect: to => to }; }
+    createBuffer(channels, length) { return { getChannelData: () => new Float32Array(length) }; }
   }
   const bindings = { ...timer };
   for (const name of ['elapsed', 'remaining', 'overtime', 'settled', 'advance', 'begin', 'pause', 'resume']) bindings[name] = (state, at = now) => timer[name](state, at);
@@ -183,13 +187,21 @@ assert.equal(ui.get('clock').textContent, '01:00');
 
 ui = app({ 'in-flow-v3': JSON.stringify({ ...timer.freshState(), minutes: 1, chime: true }) }, { sound: true });
 await ui.get('session-form').emit('submit');
-assert.equal(ui.tones.length, 2, 'One bell consists of two tones');
+assert.deepEqual(ui.tones.map(tone => tone.frequency.value), voices([0, 1, 2, 3, 4]).map(tone => tone.frequency), 'The bell of a sit for five');
+assert.ok(ui.tones.every(({ at }) => at >= 70 && at < 71), 'It rings when the minute is over');
 ui.tick(61000);
 await ui.doc.listeners.visibilitychange();
-assert.equal(ui.tones.length, 2, 'Returning after the marker must not schedule another bell');
+assert.equal(ui.tones.length, 5, 'Returning after the marker must not schedule another bell');
 await ui.get('pause').emit('click');
 await ui.get('pause').emit('click');
-assert.equal(ui.tones.length, 2, 'Resuming beyond the marker must not schedule another bell');
+assert.equal(ui.tones.length, 5, 'Resuming beyond the marker must not schedule another bell');
+ui = app({ 'in-flow-v3': JSON.stringify({ ...timer.freshState(), minutes: 1, chime: true }) }, { sound: true });
+await ui.get('session-form').emit('submit');
+ui.tick(20000);
+await ui.get('pause').emit('click');
+assert.ok(ui.tones.every(({ at, until }) => until < at), 'A pause takes the bell back before it rings');
+await ui.get('pause').emit('click');
+assert.equal(ui.tones.length, 10, 'and it is placed again afterwards');
 
 // Felt time: with the time hidden, the clock tells only after you have said how long it felt.
 const text = () => ['felt-title', 'felt-detail', 'felt-text'].map(id => ui.get(id).textContent).join(' ');
@@ -263,6 +275,7 @@ const sea = () => JSON.parse(ui.storage()['in-flow-sea'] ?? '[]');
 const finishNow = async () => { await ui.get('finish').emit('click'); await ui.get('confirm-finish').emit('click'); };
 ui = app({ 'in-flow-v3': JSON.stringify({ ...timer.freshState(), minutes: 15, intention: 'A private matter' }) });
 assert.equal(ui.get('sea-link').hidden, true, 'An empty sea is not offered');
+assert.match(html, /<a class="door" href="sit\/">/, 'The way to sit together is always there');
 await ui.get('session-form').emit('submit');
 ui.tick(59000);
 await finishNow();
@@ -354,4 +367,4 @@ assert.equal(homeLink.getAttribute('href'), 'https://provatidis.com/');
 await ui.get('open-toggle').emit('click');
 await ui.get('session-form').emit('submit');
 assert.equal(ui.get('session').hidden, false, 'The timer must work when storage is blocked');
-console.log('Passed: app controls, quiet overtime, focus preservation, next-time notes across reload, open sessions, validation, firm endings, felt time, settling water, lines for the sea, single chime, blocked storage, and home link.');
+console.log('Passed: app controls, quiet overtime, focus preservation, next-time notes across reload, open sessions, validation, firm endings, felt time, settling water, lines for the sea, single bell, blocked storage, and home link.');

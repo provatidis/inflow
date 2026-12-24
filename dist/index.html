@@ -35,7 +35,7 @@
 </div><div id="custom-field" class="custom-field" hidden><label for="custom-minutes">Minutes</label><input id="custom-minutes" type="number" inputmode="numeric" min="1" max="1440" step="1" value="30" aria-describedby="duration-error"><span id="duration-error" class="error" role="alert"></span></div></fieldset>
 <button type="button" id="open-toggle" class="open-option" aria-pressed="false">Open ended <span>Finish whenever you're ready</span></button>
 <details id="timed-settings" class="ending-settings"><summary>When time is up <span aria-hidden="true">+</span></summary>
-<div class="sound-setting"><label for="chime"><input type="checkbox" id="chime"><span class="switch" aria-hidden="true"></span><span>Gentle chime at the end</span></label><button type="button" id="preview-chime" class="text-button">Listen</button></div>
+<div class="sound-setting"><label for="chime"><input type="checkbox" id="chime"><span class="switch" aria-hidden="true"></span><span>Gentle bell at the end</span></label><button type="button" id="preview-chime" class="text-button">Listen</button></div>
 <label class="soft-ending" for="soft-ending"><input id="soft-ending" type="checkbox" checked><span>Keep going when time is up</span></label>
 <p class="ending-note" id="ending-note">Your time is a gentle marker. Finish when you're ready.</p>
 <p id="sound-note" class="sound-note" hidden role="status"></p>
@@ -44,7 +44,10 @@
 </div>
 </div>
 </form>
-<a id="sea-link" class="sea-link" href="sea/" hidden><svg viewBox="0 0 58 38" aria-hidden="true"><path d="M5 12C23-2 31 27 53 12M5 27C22 13 31 40 49 27"/></svg><span>Your sea</span></a>
+<nav class="doors" aria-label="More places">
+<a class="door" href="sit/"><svg viewBox="0 0 58 38" aria-hidden="true"><path d="M7 7q11-8 22 0t22 0M7 19q11-8 22 0t22 0M7 31q11-8 22 0t22 0"/></svg><span>Sit together</span></a>
+<a id="sea-link" class="door" href="sea/" hidden><svg viewBox="0 0 58 38" aria-hidden="true"><path d="M5 12C23-2 31 27 53 12M5 27C22 13 31 40 49 27"/></svg><span>Your sea</span></a>
+</nav>
 </section>
 <section id="session" class="session" aria-labelledby="session-title" hidden>
 <div class="session-top"><p class="session-label" id="session-label">Your time</p><h1 id="session-title" tabindex="-1">Time for yourself.</h1><p id="session-start" class="session-start" hidden></p></div>
@@ -54,7 +57,7 @@
 </div>
 <div class="session-controls"><button id="hide-time" class="text-button" type="button" aria-pressed="false">Hide time</button><div class="action-row" id="session-actions"><button id="pause" type="button" class="primary session-primary">Pause</button><button id="finish" type="button" class="secondary" aria-controls="finish-question">Finish</button></div>
 <div id="finish-question" class="inline-confirmation" role="group" aria-labelledby="finish-question-title" hidden><p id="finish-question-title">Ready to finish?</p><div class="next-step-field"><label for="next-step">Where would you like to pick up? <span class="optional">Optional</span></label><input id="next-step" type="text" maxlength="160" placeholder="Draft the next paragraph…" autocomplete="off" aria-describedby="next-step-help"><p id="next-step-help">Leave a small starting point for your next visit.</p></div><div class="action-row"><button id="keep-session" type="button" class="secondary">Keep going</button><button id="confirm-finish" type="button" class="primary">Finish session</button></div></div>
-<button id="enable-chime" class="text-button" type="button" hidden>Enable chime</button><p id="session-message" class="session-message" role="status" hidden></p></div>
+<button id="enable-chime" class="text-button" type="button" hidden>Enable the bell</button><p id="session-message" class="session-message" role="status" hidden></p></div>
 </section>
 <section id="complete" class="complete" aria-labelledby="complete-title" hidden>
 <svg class="complete-mark" viewBox="0 0 58 38" aria-hidden="true"><path d="M5 12C23-2 31 27 53 12M5 27C22 13 31 40 49 27"/></svg>

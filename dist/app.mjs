@@ -3,6 +3,7 @@ import {
   formatTime, durationText, spentText, feltText, advance, begin, pause, resume, end, lineOf, finish, restore,
 } from './timer.mjs';
 import { createWater } from './waves.mjs';
+import { voices, strike, createRoom } from './sit/bell.mjs';
 
 const $ = id => document.getElementById(id);
 const KEY = 'in-flow-v3';
@@ -13,8 +14,9 @@ let state = restore(read(KEY) ?? read('in-flow-v2'), read('next-thirty-v1'));
 let customMode = !PRESETS.includes(state.minutes);
 let lastPhase = null;
 let audioContext = null;
-let scheduled = [];
-let previewNodes = [];
+let room = null;
+let scheduled = null;
+let preview = null;
 let finishRequested = 0;
 const water = createWater([$('upper-wave'), $('lower-wave')]);
 
@@ -85,16 +87,19 @@ function syncForm() {
 }
 function renderSoundNote() {
   $('sound-note').hidden = !state.chime;
-  $('sound-note').textContent = 'Keep this tab open. Device sleep may delay the chime.';
+  $('sound-note').textContent = 'Keep this tab open. If your device sleeps, the bell may come late.';
 }
 
-function stopNodes(nodes) {
-  nodes.forEach(({ osc, gain }) => {
-    try { osc.stop(); osc.disconnect(); gain.disconnect(); } catch {}
-  });
-  nodes.length = 0;
+// The bell of a sit, as five people would ring it together.
+const BELL = voices([0, 1, 2, 3, 4]);
+function ring(at) {
+  room ??= createRoom(audioContext, audioContext.destination);
+  return { at, ...strike(audioContext, room, BELL, at) };
 }
-function cancelChime() { stopNodes(scheduled); }
+// A bell still to come is taken back, and one that is ringing fades away.
+function quiet(bell) { bell?.fade(bell.at > audioContext.currentTime ? .05 : 1); }
+function cancelChime() { quiet(scheduled); scheduled = null; }
+function cancelPreview() { quiet(preview); preview = null; }
 async function readyAudio() {
   try {
     const Audio = window.AudioContext || window.webkitAudioContext;
@@ -104,38 +109,22 @@ async function readyAudio() {
     return audioContext.state === 'running';
   } catch { return false; }
 }
-function bell(at) {
-  return [528, 792].map((frequency, i) => {
-    const osc = audioContext.createOscillator();
-    const gain = audioContext.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = frequency;
-    gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(i === 0 ? .10 : .035, at + .04);
-    gain.gain.exponentialRampToValueAtTime(.0001, at + 2.6);
-    osc.connect(gain);
-    gain.connect(audioContext.destination);
-    osc.start(at);
-    osc.stop(at + 2.7);
-    return { osc, gain };
-  });
-}
 function scheduleChime() {
   cancelChime();
   const at = deadline(state);
   if (state.chime && at !== null && audioContext?.state === 'running') {
-    scheduled = bell(audioContext.currentTime + Math.max(0, (at - Date.now()) / 1000));
+    scheduled = ring(audioContext.currentTime + Math.max(0, (at - Date.now()) / 1000));
   }
   renderAudioControl();
 }
 function renderAudioControl() {
-  const needed = state.chime && deadline(state) !== null && !(scheduled.length && audioContext?.state === 'running');
+  const needed = state.chime && deadline(state) !== null && !(scheduled && audioContext?.state === 'running');
   $('enable-chime').hidden = !needed;
 }
 $('preview-chime').addEventListener('click', async () => {
   if (await readyAudio()) {
-    stopNodes(previewNodes);
-    previewNodes = bell(audioContext.currentTime + .02);
+    cancelPreview();
+    preview = ring(audioContext.currentTime + .02);
   } else {
     $('sound-note').hidden = false;
     $('sound-note').textContent = 'Sound is unavailable in this browser. The timer will still work.';
@@ -284,7 +273,7 @@ async function startSession() {
   finishRequested = 0;
   $('session-message').hidden = true;
   cancelChime();
-  stopNodes(previewNodes);
+  cancelPreview();
   state = begin(state);
   save();
   renderFinishButtons();
@@ -324,7 +313,7 @@ $('hide-time').addEventListener('click', () => {
 });
 function finishSession() {
   cancelChime();
-  stopNodes(previewNodes);
+  cancelPreview();
   keepInSea(finishRequested || Date.now());
   state = end(state, finishRequested || Date.now());
   save();

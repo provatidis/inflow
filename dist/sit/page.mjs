@@ -77,7 +77,13 @@ export async function share(message, button) {
   }
 }
 
+// Every picture carries the app's address, small and faint, for anyone who wonders where it came from.
 export function savePicture(card, startsAt) {
+  const context = card.getContext('2d');
+  context.textAlign = 'center';
+  context.fillStyle = '#6f7b98';
+  context.font = `${Math.round(card.width * .0215)}px Arial, Helvetica, sans-serif`;
+  context.fillText('provatidis.com/inflow', card.width / 2, card.height - card.width * .034);
   card.toBlob(async blob => {
     const file = new File([blob], `in-flow-${new Date(startsAt).toISOString().slice(0, 10)}.png`, { type: 'image/png' });
     if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
