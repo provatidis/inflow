@@ -1,0 +1,14 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "in-flow-relay",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "vars": { "ALLOWED_ORIGINS": "https://provatidis.com" },
+  "durable_objects": {
+    "bindings": [{ "name": "SITS", "class_name": "Sit" }]
+  },
+  "exports": {
+    "Sit": { "type": "durable-object", "storage": "sqlite" }
+  }
+}

@@ -1,28 +1,29 @@
 import assert from 'node:assert/strict';
-import { MAX_PEOPLE, STRENGTH, GAP, voice, voices, spread } from '../dist/sit/bell.mjs';
+import { SEATS, STRENGTH, voice, voices, spread } from '../dist/sit/bell.mjs';
 
-const full = voices(MAX_PEOPLE).map(({ frequency }) => frequency);
-assert.equal(new Set(full).size, MAX_PEOPLE, 'No two people share exactly the same tone');
+const seats = Array.from({ length: SEATS }, (_, seat) => seat);
+assert.equal(new Set(seats.map(seat => voice(seat).frequency)).size, SEATS, 'No two seats share exactly the same tone');
 
-for (let people = 1; people <= MAX_PEOPLE; people += 1) {
-  const tones = voices(people);
-  // One person is one tone, and other people arriving never change its pitch.
-  assert.deepEqual(tones.map(({ frequency }) => frequency), full.slice(0, people));
+for (let people = 1; people <= SEATS; people += 1) {
+  const tones = voices(seats.slice(0, people));
+  assert.equal(tones.length, people);
   // More people make the bell fuller, never stronger.
   assert.ok(Math.abs(Math.hypot(...tones.map(({ level }) => level)) - STRENGTH) < 1e-9);
   // Your tone rings at once and the others follow in turn, never two at the same moment.
   assert.equal(tones[0].delay, 0);
   tones.slice(1).forEach((tone, index) => assert.ok(tone.delay > tones[index].delay));
-  if (people > 1) assert.ok(spread(people) > spread(people - 1));
 }
-assert.ok(spread(MAX_PEOPLE) < GAP * 10, 'A crowd must not turn the bell into a long wait');
 
-// Without a gap everyone rings together.
-assert.ok(voices(12, 0).every(({ delay }) => delay === 0));
+// The bell passes through any real group in about a second.
+for (const people of [10, 12, 20, 30]) assert.ok(Math.abs(spread(people) - 1) < .2);
 
-// Later arrivals pair closely with an earlier voice, which is what makes the bell shimmer.
-for (let index = 12; index < MAX_PEOPLE; index += 1) {
-  const apart = Math.abs(voice(index).frequency - voice(index % 12).frequency);
+// Your tone belongs to your seat, wherever the others are.
+assert.equal(voices([7, 0, 3])[0].frequency, voice(7).frequency);
+assert.equal(voices([7])[0].frequency, voices([7, 1, 2, 4])[0].frequency);
+
+// Later seats pair closely with an earlier one, which is what makes the bell shimmer.
+for (let seat = 12; seat < SEATS; seat += 1) {
+  const apart = Math.abs(voice(seat).frequency - voice(seat % 12).frequency);
   assert.ok(apart > .1 && apart < 1.5);
 }
-console.log('Passed: one tone per person, steady pitches, equal strength for any group, tones in turn, and paired voices.');
+console.log('Passed: one tone per seat, equal strength for any group, tones in turn over about a second, and paired voices.');

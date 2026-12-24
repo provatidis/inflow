@@ -1,211 +1,430 @@
-import { MAX_PEOPLE, GAP, voice, voices, spread, createRoom, strike } from './bell.mjs';
+import { voices, greeting, createRoom, strike } from './bell.mjs';
+import { createSea } from './sea.mjs';
+import { createWater } from './water.mjs';
+import { joinRelay } from './relay.mjs';
+import { LENGTHS, makeSit, toHash, fromHash, endsAt, phaseAt, untilText, lengthText, feltRange } from './link.mjs';
 
 const $ = id => document.getElementById(id);
-const TAU = Math.PI * 2;
-const ARRIVAL_GAP = 70;
+const sit = fromHash(location.hash);
+addEventListener('hashchange', () => location.reload());
 
-let people = 1;
-let gap = GAP;
-
-// Sound
-
-let audioContext = null;
-let room = null;
-let bell = null;
-const greetings = new Map();
-
-async function readyAudio() {
-  try {
-    const Audio = window.AudioContext || window.webkitAudioContext;
-    if (!Audio) return false;
-    audioContext ??= new Audio();
-    room ??= createRoom(audioContext, audioContext.destination);
-    await audioContext.resume();
-    return audioContext.state === 'running';
-  } catch { return false; }
-}
-
-// A soft touch of someone's tone as their line reaches the water.
-async function greet(index, arrivesAt) {
-  if (!await readyAudio()) return;
-  const wait = (arrivesAt - performance.now()) / 1000;
-  if (lines[index].arrivesAt !== arrivesAt || wait < -.6) return;
-  const tone = voice(index);
-  const soft = { ...tone, level: .035 + tone.level * .05, ring: Math.min(2.4, tone.ring) };
-  greetings.set(index, strike(audioContext, room, [soft], audioContext.currentTime + Math.max(0, wait), .03));
-}
-
-// Water
-
-// You are the middle line. Others arrive around you, above and below in turn.
-const lines = Array.from({ length: MAX_PEOPLE }, (_, index) => {
-  const { frequency, ring } = voice(index);
-  return {
-    place: Math.ceil(index / 2) * (index % 2 ? -1 : 1),
-    seed: (index * 2.399) % TAU,
-    waves: Math.round(7 + 3 * Math.log2(frequency / 264)),
-    ring,
-    delay: 0,
-    arrivesAt: index === 0 ? 0 : Infinity,
-    arrived: index === 0,
-    presence: 0,
-    stir: index === 0 ? 1 : 0,
-  };
-});
-const pool = { spacing: 40, centre: 0, half: 1, width: 0 };
-const canvas = $('lines');
-const paint = canvas.getContext('2d');
-const stillness = matchMedia('(prefers-reduced-motion: reduce)');
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
-let size = { width: 0, height: 0 };
-let accent = '';
-let nextArrival = 0;
-let rungAt = -Infinity;
-let lastFrame = performance.now();
-
-function readColour() { accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(); }
 systemTheme.addEventListener('change', () => {
   let saved;
   try { saved = localStorage.getItem('next-thirty-theme'); } catch {}
   if (saved !== 'light' && saved !== 'dark') document.documentElement.dataset.theme = systemTheme.matches ? 'dark' : 'light';
-  readColour();
 });
-readColour();
 
-new ResizeObserver(([{ contentRect }]) => {
-  const density = Math.min(2, devicePixelRatio || 1);
-  size = { width: contentRect.width, height: contentRect.height };
-  canvas.width = Math.round(size.width * density);
-  canvas.height = Math.round(size.height * density);
-  paint.setTransform(density, 0, 0, density, 0, 0);
-}).observe($('water'));
+if (sit) attend(sit); else make();
 
-function settle(now, elapsed, still) {
-  const ease = seconds => still ? 1 : 1 - Math.exp(-elapsed / seconds);
-  const here = lines.filter(line => now >= line.arrivesAt).length;
-  const target = {
-    spacing: Math.min(40, (size.height - 44) / (here + 1)),
-    centre: here % 2 ? 0 : .5,
-    half: here / 2 + .5,
-    width: Math.min(size.width - 24, 330 + here * 18),
-  };
-  for (const key of Object.keys(target)) {
-    // Lines draw closer quickly, so that a crowd arriving at once never spills out of the water.
-    const closing = key === 'spacing' && target.spacing < pool.spacing;
-    pool[key] += (target[key] - pool[key]) * (pool.width ? ease(closing ? .06 : .7) : 1);
-  }
-  for (const line of lines) {
-    const present = now >= line.arrivesAt;
-    if (present && !line.arrived) {
-      line.stir = 1;
-      for (const other of lines) if (other !== line) other.stir = Math.max(other.stir, .16);
-    }
-    line.arrived = present;
-    line.presence += ((present ? 1 : 0) - line.presence) * ease(present ? .45 : .25);
-    line.stir *= Math.exp(-elapsed / 2.1);
-  }
-}
+// Making a sit
 
-// Each line ripples from the moment its own tone sounds until that tone has faded.
-function energy(line, now) {
-  const since = (now - rungAt) / 1000 - line.delay;
-  return since < 0 ? 0 : Math.min(1, since / .12) * Math.exp(-since * 4.2 / line.ring);
-}
-
-function draw(now, still) {
-  const time = still ? 0 : now / 1000;
-  paint.clearRect(0, 0, size.width, size.height);
-  paint.strokeStyle = accent;
-  paint.lineCap = 'round';
-  paint.lineJoin = 'round';
-  const swell = Math.min(11, pool.spacing * .4);
-  lines.forEach((line, index) => {
-    if (line.presence < .01) return;
-    const offset = line.place + pool.centre;
-    const reach = Math.min(1, Math.abs(offset) / pool.half);
-    const length = pool.width * Math.sqrt(1 - reach * reach * .86) * (.7 + .3 * line.presence);
-    const left = (size.width - length) / 2 + Math.sin(line.seed * 3) * Math.min(9, pool.width * .02);
-    const base = size.height / 2 + offset * pool.spacing;
-    const ringing = energy(line, now);
-    const chop = still ? 0 : line.stir * Math.min(9, 2 + pool.spacing * .4);
-    const hum = still ? 0 : ringing * Math.min(9, 2 + pool.spacing * .45) * Math.cos(time * (1.6 + line.waves * .16));
-    const phase = line.place * .42 + Math.sin(line.seed) * .35;
-    paint.beginPath();
-    for (let along = 0; along <= length; along += 5) {
-      const x = left + along;
-      const y = base
-        + swell * (Math.sin(x * TAU / 230 + phase + time * .38) * .72 + Math.sin(x * TAU / 131 - time * .24 + line.seed) * .28)
-        + chop * Math.sin(x * TAU / 44 + time * 4.6 + line.seed) * Math.sin(x * TAU / 170 - time * 1.7)
-        + hum * Math.sin(along / length * Math.PI * line.waves);
-      if (along) paint.lineTo(x, y); else paint.moveTo(x, y);
-    }
-    const you = index === 0;
-    paint.lineWidth = you ? 3.4 : Math.max(1.5, Math.min(2.4, pool.spacing * .1));
-    paint.globalAlpha = line.presence * Math.min(1, (you ? .88 : .34) + ringing * .5 + line.stir * .3);
-    paint.stroke();
+function make() {
+  let minutes = 20;
+  let start = '10';
+  $('lengths').innerHTML = LENGTHS.map(length => `<button type="button" data-length="${length}" aria-pressed="${length === minutes}">${length} <span>min</span></button>`).join('');
+  const press = (group, chosen) => group.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button === chosen)));
+  $('lengths').addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    minutes = Number(button.dataset.length);
+    press($('lengths'), button);
   });
-  paint.globalAlpha = 1;
+  $('starts').addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    start = button.dataset.start;
+    press($('starts'), button);
+    $('time-field').hidden = start !== 'time';
+    $('time-error').textContent = '';
+    if (start === 'time') {
+      if (!$('time').value) {
+        const next = new Date(Math.ceil((Date.now() + 300000) / 3600000) * 3600000);
+        $('time').value = new Date(next - next.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      }
+      $('time').focus();
+    }
+  });
+  $('make').addEventListener('submit', event => {
+    event.preventDefault();
+    const startsAt = start === 'time' ? new Date($('time').value).getTime() : Date.now() + Number(start) * 60000;
+    if (!(startsAt > Date.now()) || startsAt > Date.now() + 60 * 86400000) {
+      $('time-error').textContent = 'Choose a time in the next two months.';
+      $('time').focus();
+      return;
+    }
+    location.hash = toHash(makeSit(startsAt, minutes));
+  });
 }
 
-function frame() {
-  const now = performance.now();
-  const elapsed = Math.min(.1, (now - lastFrame) / 1000);
-  lastFrame = now;
-  if (size.width && size.height) {
-    settle(now, elapsed, stillness.matches);
-    draw(now, stillness.matches);
+// Attending a sit
+
+function attend({ id, startsAt, minutes }) {
+  const ending = endsAt({ startsAt, minutes });
+  const length = lengthText(minutes * 60);
+  const seconds = minutes * 60;
+  const recede = Math.min(40, seconds * .3);
+  let clockOffset = 0;
+  let view = '';
+  let seated = false;
+  let seatedAt = 0;
+  let stoodUp = false;
+  let mine = null;
+  let present = [];
+  let reached = null;
+  let full = false;
+  let felt = null;
+  let answers = new Map();
+  let waitingWords = [];
+  const clock = () => Date.now() + clockOffset;
+
+  $('make').hidden = true;
+  $('water').hidden = false;
+  $('controls').hidden = false;
+  const water = createWater($('water'), $('lines'));
+
+  let token;
+  try { token = sessionStorage.getItem(`in-flow-seat-${id}`); } catch {}
+  token ||= crypto.randomUUID();
+  try { sessionStorage.setItem(`in-flow-seat-${id}`, token); } catch {}
+
+  // Sound. Everything is placed ahead of time on the audio clock, so that the bell and the
+  // silence arrive when they should even if the page is slow to wake.
+
+  let audio = null;
+  let room = null;
+  let sea = null;
+  let bell = null;
+  let lateBell = null;
+  let anchor = 0;
+  let nextGreeting = 0;
+
+  async function readyAudio() {
+    try {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return false;
+      // Lets an iPhone play the bell even when its silent switch is on.
+      if (navigator.audioSession) navigator.audioSession.type = 'playback';
+      audio ??= new Audio();
+      room ??= createRoom(audio, audio.destination);
+      await audio.resume();
+      return audio.state === 'running';
+    } catch { return false; }
   }
-  requestAnimationFrame(frame);
+  const onAudio = moment => audio.currentTime + (moment - clock()) / 1000;
+  const drift = () => audio.currentTime - clock() / 1000;
+
+  function compose() {
+    if (!seated || audio?.state !== 'running') return;
+    const now = clock();
+    anchor = drift();
+    if (now < startsAt) {
+      bell?.fade(.05);
+      bell = strike(audio, room, voices(water.seats()), onAudio(startsAt));
+    }
+    if (now < ending) {
+      sea ??= createSea(audio, room);
+      sea.gather(water.seats(), 5);
+      sea.plan({ riseAt: onAudio(startsAt + 3000), riseFor: Math.min(14, seconds * .2), fallAt: onAudio(ending) - recede, fallFor: recede });
+      // If your eyes are still closed well after the silence, your own tone calls you softly.
+      lateBell?.fade(.05);
+      lateBell = strike(audio, room, [greeting(mine)], onAudio(ending + 45000), .05);
+    }
+  }
+
+  function greet(seat) {
+    if (audio?.state !== 'running') return;
+    const order = water.seats();
+    const index = Math.max(0, order.indexOf(seat));
+    const at = Math.max(audio.currentTime + .02, nextGreeting);
+    nextGreeting = at + .13;
+    strike(audio, room, [greeting(seat, index ? voices(order)[index].pan : 0)], at, .03);
+  }
+
+  function hush() {
+    bell?.fade(1);
+    lateBell?.fade(.05);
+    sea?.hush(2);
+    bell = lateBell = null;
+  }
+
+  let wakeLock = null;
+  async function stayAwake() {
+    try { wakeLock ??= await navigator.wakeLock?.request('screen'); wakeLock?.addEventListener('release', () => { wakeLock = null; }); } catch {}
+  }
+  function mayRest() { wakeLock?.release().catch(() => {}); wakeLock = null; }
+
+  // The others
+
+  function gather() {
+    const shown = new Set(present);
+    if (mine !== null) shown.add(mine);
+    if (felt !== null) for (const seat of answers.keys()) shown.add(seat);
+    water.gather([...shown], mine);
+  }
+
+  const relay = joinRelay(id, {
+    clock(offset) { clockOffset = offset; },
+    reach(now) { reached = now; update(); },
+    seats(seats) {
+      const before = present;
+      present = seats;
+      gather();
+      const phase = phaseAt({ startsAt, minutes }, clock());
+      if (seated && phase === 'arriving') {
+        const arrived = seats.filter(seat => !before.includes(seat) && seat !== mine);
+        arrived.forEach(greet);
+        if (arrived.length) $('announcement').textContent = 'Someone has arrived.';
+        compose();
+      } else if (seated && phase === 'sitting') sea?.gather(water.seats(), 6);
+      update();
+    },
+    seat(seat) {
+      const first = mine === null;
+      mine = seat;
+      gather();
+      if (first && view === 'here') greet(seat);
+      compose();
+    },
+    full() {
+      full = true;
+      seated = false;
+      mine = null;
+      hush();
+      mayRest();
+      gather();
+      update();
+    },
+    felt(all) {
+      answers = new Map(all.map(({ seat, seconds: long }) => [seat, long]));
+      if (felt !== null) { gather(); tell(); }
+    },
+    word(seat, word) {
+      if (view === 'telling') float(seat, word); else waitingWords.push([seat, word]);
+    },
+  });
+
+  // Taking and leaving a seat
+
+  $('take-seat').addEventListener('click', async () => {
+    const sound = await readyAudio();
+    stayAwake();
+    seated = true;
+    stoodUp = false;
+    seatedAt = clock();
+    relay.sit(token);
+    update(true);
+    if (!sound) $('note').textContent = 'Sound is unavailable in this browser. The sit will still begin and end on time.';
+    // Without the others, you still have a seat of your own.
+    setTimeout(() => {
+      if (!seated || mine !== null) return;
+      mine = 0;
+      gather();
+      if (view === 'here') greet(0);
+      compose();
+    }, 1500);
+  });
+  function stand() {
+    seated = false;
+    stoodUp = true;
+    mine = null;
+    relay.rise();
+    hush();
+    mayRest();
+    gather();
+    update(true);
+  }
+  $('stand').addEventListener('click', stand);
+  $('leave').addEventListener('click', stand);
+
+  let settling;
+  function stir() {
+    $('night').classList.add('stirred');
+    clearTimeout(settling);
+    settling = setTimeout(() => $('night').classList.remove('stirred'), 5000);
+  }
+  $('night').addEventListener('pointerup', event => { if (event.target === $('night')) stir(); });
+  for (const type of ['pointerdown', 'keydown']) {
+    addEventListener(type, () => {
+      if (clock() >= ending) { lateBell?.fade(.05); lateBell = null; }
+      if (seated && audio && audio.state !== 'running') readyAudio().then(ready => ready && compose());
+    });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !seated) return;
+    if (clock() < ending) { stayAwake(); audio?.resume().then(compose, () => {}); }
+  });
+
+  $('share').addEventListener('click', async () => {
+    const shared = { title: 'Sit together', text: `${length} together, ${when()}.`, url: location.href };
+    try {
+      if (navigator.share) { await navigator.share(shared); return; }
+      await navigator.clipboard.writeText(location.href);
+      $('share').textContent = 'Link copied';
+      setTimeout(() => { $('share').textContent = 'Share the link'; }, 2500);
+    } catch (error) {
+      if (error.name !== 'AbortError') $('note').textContent = `Copy this link: ${location.href}`;
+    }
+  });
+
+  // Returning
+
+  const range = feltRange(minutes);
+  Object.assign($('felt'), { min: range.min, max: range.max, step: range.step });
+  $('felt').value = range.min;
+  $('felt').setAttribute('aria-valuetext', 'Not answered yet');
+  $('felt').addEventListener('input', () => {
+    const text = lengthText(Number($('felt').value));
+    $('felt-text').textContent = text;
+    $('felt').setAttribute('aria-valuetext', text);
+    $('answer').disabled = false;
+  });
+  // Someone who came late sat for less than the others, so their time is theirs alone.
+  const late = () => seatedAt > startsAt + 60000;
+  const sat = () => late() ? Math.max(range.step, Math.round((ending - seatedAt) / 1000 / range.step) * range.step) : seconds;
+  $('ask').addEventListener('submit', event => {
+    event.preventDefault();
+    if ($('answer').disabled) return;
+    felt = Number($('felt').value);
+    if (late()) answers = new Map([[mine, felt]]);
+    else {
+      answers.set(mine, felt);
+      relay.felt(felt);
+    }
+    gather();
+    update(true);
+    tell();
+    waitingWords.splice(0).forEach(([seat, word]) => float(seat, word));
+  });
+
+  const small = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+  function tell() {
+    const actual = lengthText(sat());
+    water.showFelt(answers, sat(), actual);
+    const different = new Set(answers.values()).size;
+    write('heading', `It was ${actual}.`);
+    write('detail', `It felt like ${lengthText(felt)} to you.` + (answers.size < 2 ? ''
+      : different === 1 ? ' It felt the same to everyone here.'
+      : ` The same ${sat() === 60 ? 'minute' : actual}, ${small[different] ?? different} different lengths.`));
+    keep();
+  }
+
+  // Your own sea stays in this browser, together with everything else in flow remembers.
+  function keep() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('in-flow-sea')) ?? [];
+      const others = saved.filter(one => one.id !== id);
+      const sitting = { id, startsAt, seconds: sat(), felt, lines: [...answers].filter(([seat]) => seat !== mine).map(([, long]) => long) };
+      localStorage.setItem('in-flow-sea', JSON.stringify([...others, sitting].slice(-1000)));
+    } catch {}
+  }
+
+  function float(seat, word) {
+    const drop = document.createElement('span');
+    drop.textContent = word;
+    drop.style.top = `${water.heightOf(seat)}px`;
+    drop.style.left = `${28 + (seat * 61.8) % 44}%`;
+    drop.addEventListener('animationend', () => drop.remove());
+    $('words').append(drop);
+  }
+  $('word-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const word = $('word').value.trim();
+    if (!/^\p{L}[\p{L}\p{M}'’-]{0,19}$/u.test(word)) {
+      $('word-note').textContent = 'Just one word, in letters.';
+      $('word').focus();
+      return;
+    }
+    if (reached) relay.word(word); else float(mine, word);
+    $('word-form').hidden = true;
+    $('announcement').textContent = `Your word is on the water: ${word}`;
+  });
+
+  $('save-picture').addEventListener('click', () => {
+    const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'long' }).format(startsAt);
+    const card = water.picture({ title: `${lengthText(sat())}${answers.size > 1 ? ', together' : ''}`, detail: day });
+    card.toBlob(async blob => {
+      const file = new File([blob], `in-flow-${new Date(startsAt).toISOString().slice(0, 10)}.png`, { type: 'image/png' });
+      if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
+        try { await navigator.share({ files: [file] }); return; } catch (error) { if (error.name === 'AbortError') return; }
+      }
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = file.name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    });
+  });
+  $('another').addEventListener('click', () => { location.href = location.pathname; });
+
+  // What is on the page right now
+
+  function when() {
+    const date = new Date(startsAt);
+    const today = date.toDateString() === new Date().toDateString();
+    const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(date);
+    return today ? `at ${time}` : `${new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(date)} at ${time}`;
+  }
+  function write(element, text) { if ($(element).textContent !== text) $(element).textContent = text; }
+
+  function update(focus = false) {
+    const now = clock();
+    const phase = phaseAt({ startsAt, minutes }, now);
+    const next = phase === 'arriving' ? (seated ? 'here' : 'arriving')
+      : phase === 'sitting' ? (seated ? 'sitting' : 'begun')
+      : seated && mine !== null ? (felt === null ? 'asking' : 'telling') : 'over';
+    const until = untilText(startsAt - now);
+    if (next === 'arriving') {
+      write('heading', stoodUp ? 'You left quietly.' : 'Your place is waiting.');
+      write('detail', `${length} together, ${until === 'in a moment' ? 'beginning in a moment' : `beginning ${until}, ${when()}`}.`);
+    } else if (next === 'here') {
+      write('heading', "You're here.");
+      write('detail', until === 'in a moment' ? 'The bell rings in a moment. Let your eyes close.' : `Settle in. The bell rings ${until}, ${when()}.`);
+    } else if (next === 'sitting') {
+      write('heading', 'Sitting.');
+      write('detail', 'The silence will tell you when it ends.');
+    } else if (next === 'begun') {
+      write('heading', stoodUp ? 'You left quietly.' : 'The sit has begun.');
+      write('detail', stoodUp ? 'The others are still sitting. Your place is here if you want it.' : 'You can still join, quietly.');
+    } else if (next === 'asking') {
+      write('heading', 'How long did that feel?');
+      write('detail', 'Go with your first guess.');
+    } else if (next === 'over') {
+      write('heading', 'This sit has ended.');
+      write('detail', 'Begin another whenever you like.');
+    }
+    write('take-seat', next === 'begun' ? (stoodUp ? 'Come back quietly' : 'Join quietly') : 'Take your seat');
+    $('take-seat').disabled = full;
+    if (['arriving', 'here', 'begun'].includes(next)) {
+      write('note', full ? 'Every place in this sit is taken.'
+        : reached === false ? "You can't sense the others right now. The sit still begins on time."
+        : next === 'here' ? 'Keep this page open, with the sound on.' : '');
+    }
+    if (next === view) return;
+    const before = view;
+    view = next;
+    document.body.dataset.view = view;
+    document.querySelectorAll('[data-view]').forEach(part => {
+      if (part !== document.body) part.hidden = !part.dataset.view.split(' ').includes(view);
+    });
+    if (!['arriving', 'here', 'begun'].includes(view)) write('note', '');
+    if (view === 'sitting' && before === 'begun') compose();
+    if (view === 'asking') { $('night').classList.remove('stirred'); mayRest(); }
+    if (focus || before) $('heading').focus({ preventScroll: true });
+    if (before) scrollTo({ top: 0 });
+  }
+
+  let rippling = false;
+  function tick() {
+    const now = clock();
+    if (seated && !rippling && startsAt - now < 400 && startsAt > now) {
+      rippling = true;
+      setTimeout(() => { if (seated) water.ring(voices(water.seats())); }, startsAt - now);
+    }
+    // After an interruption the audio clock lags behind, and everything ahead has to be placed again.
+    if (seated && audio?.state === 'running' && now < ending && Math.abs(drift() - anchor) > .35) compose();
+    update();
+  }
+  update();
+  setInterval(tick, 200);
 }
-requestAnimationFrame(frame);
-
-// Controls
-
-function company(count) {
-  return count === 1 ? 'Just you' : count === 2 ? 'You and one other' : `You and ${count - 1} others`;
-}
-
-$('people').addEventListener('input', event => {
-  const now = performance.now();
-  const count = Number(event.target.value);
-  for (let index = people; index < count; index += 1) {
-    const arrivesAt = Math.max(now, nextArrival);
-    nextArrival = arrivesAt + ARRIVAL_GAP;
-    lines[index].arrivesAt = arrivesAt;
-    greet(index, arrivesAt);
-  }
-  for (let index = count; index < people; index += 1) {
-    lines[index].arrivesAt = Infinity;
-    greetings.get(index)?.fade(.2);
-    greetings.delete(index);
-    nextArrival = now;
-  }
-  people = count;
-  $('gathering').textContent = company(people);
-  event.target.setAttribute('aria-valuetext', company(people));
-  showPassing();
-});
-
-function showPassing() {
-  const passing = gap === 0 ? 'All at once' : people === 1 ? 'Once others join' : `${spread(people, gap).toFixed(1)} s in all`;
-  $('passing').textContent = passing;
-  $('gap').setAttribute('aria-valuetext', passing);
-}
-$('gap').addEventListener('input', event => {
-  gap = Number(event.target.value);
-  showPassing();
-});
-$('gap').value = gap;
-showPassing();
-
-$('ring').addEventListener('click', async () => {
-  const tones = voices(people, gap);
-  if (await readyAudio()) {
-    bell?.fade(.5);
-    bell = strike(audioContext, room, tones, audioContext.currentTime + .02);
-  } else {
-    $('sound-note').textContent = 'Sound is unavailable in this browser.';
-  }
-  lines.forEach((line, index) => { line.delay = tones[index]?.delay ?? Infinity; });
-  rungAt = performance.now();
-});

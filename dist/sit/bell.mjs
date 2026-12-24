@@ -1,9 +1,9 @@
-export const MAX_PEOPLE = 30;
+export const SEATS = 30;
 
 // The strike note. in flow's own chime is this note's second and third partials (528 and 792 Hz).
 const ROOT = 264;
 
-// The first twelve people each bring one partial of the bell, in order of arrival.
+// The first twelve seats each hold one partial of the bell.
 // `ring` is how many seconds the tone takes to fade.
 const PARTIALS = [
   { ratio: 1, level: 1, ring: 11 },
@@ -21,45 +21,47 @@ const PARTIALS = [
 ];
 
 // Real bells shimmer because their tones come in pairs that sit slightly apart.
-// Everyone after the twelfth pairs with an earlier voice, a fraction of a hertz away.
-export function voice(index) {
-  const place = index % PARTIALS.length;
-  const round = Math.floor(index / PARTIALS.length);
+// Every seat after the twelfth pairs with an earlier one, a fraction of a hertz away.
+export function voice(seat) {
+  const place = seat % PARTIALS.length;
+  const round = Math.floor(seat / PARTIALS.length);
   const { ratio, level, ring } = PARTIALS[place];
   const beat = .28 + place * .09;
   const drift = round === 0 ? 0 : round === 1 ? beat : -beat * .62;
-  const side = index === 0 ? 0 : index % 2 ? -1 : 1;
   return {
     frequency: ROOT * ratio + drift,
     level: level * (round === 0 ? 1 : .7),
     ring: ring * (round === 0 ? 1 : .92),
-    pan: side * Math.min(.75, .15 + Math.ceil(index / 2) * .05),
   };
 }
 
 // The combined strength of the bell, the same for one person as for thirty.
 export const STRENGTH = .2;
 
-// The usual delay in seconds between one person's tone and the next.
-export const GAP = .16;
-
-// How long the bell takes to pass through everyone. Larger groups ring closer together,
-// so that a crowd is a longer ripple but never a long wait.
-export function spread(people, gap = GAP) {
-  const others = people - 1;
-  return gap * others / (1 + others / 14);
+// How long the bell takes to pass through everyone: about a second for any group,
+// and less for the first few people, so that two never sound like an echo.
+export function spread(people) {
+  return 1.1 * (1 - Math.exp(-(people - 1) / 6));
 }
 
-// Your tone rings first and the others follow outwards, slightly uneven, as people would be.
-export function voices(people, gap = GAP) {
-  const all = Array.from({ length: people }, (_, index) => voice(index));
+// Takes the seats in the order they lie on the water, yours first. Your tone rings first and
+// the others follow outwards, alternating sides, slightly uneven, as people would be.
+export function voices(seats) {
+  const all = seats.map(voice);
   const scale = STRENGTH / Math.hypot(...all.map(({ level }) => level));
-  const step = people > 1 ? spread(people, gap) / (people - 1) : 0;
+  const step = seats.length > 1 ? spread(seats.length) / (seats.length - 1) : 0;
   return all.map((tone, index) => ({
     ...tone,
     level: tone.level * scale,
     delay: index * step + (index ? Math.sin(index * 2.4) * step * .25 : 0),
+    pan: index === 0 ? 0 : (index % 2 ? -1 : 1) * Math.min(.75, .15 + Math.ceil(index / 2) * .05),
   }));
+}
+
+// One person's tone on its own, softly, for when they arrive.
+export function greeting(seat, pan = 0) {
+  const tone = voice(seat);
+  return { ...tone, level: .035 + tone.level * .05, ring: Math.min(2.4, tone.ring), delay: 0, pan };
 }
 
 // A short, soft room so that the tones don't end against a wall of silence.

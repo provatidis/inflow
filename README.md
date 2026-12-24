@@ -17,6 +17,30 @@
 - Browser-local saving for preferences and session recovery
 - Confirmations and messages inside the page, without browser popups
 
+## Sit together
+
+`dist/sit/` is a page for meditating with others, each in their own home. It is published at https://provatidis.com/inflow/sit/ and is not linked from the app yet.
+
+Someone chooses a length and a start and shares the link, which holds the whole sit. Each person is one line on the water and one tone in the bell that begins it. The screen goes dark, a quiet sea stands for everyone present, and the silence after it is the end. Then each person says how long it felt, may leave one word, and can keep the sit as a picture.
+
+People sense each other through a small relay in `relay/`, a Cloudflare Worker with one Durable Object per sit. It knows which seats are taken and how long the sit felt from each, with no names, start times or lengths. Words pass through without being kept, and everything about a sit is forgotten about two hours after the last person leaves. If the relay cannot be reached, the sit still begins and ends on time. Only this page uses the relay; the timer never does.
+
+To try it locally, run the site as below and the relay beside it:
+
+```sh
+cd relay && npx wrangler dev --var ALLOWED_ORIGINS:http://localhost:8765
+```
+
+Then open http://localhost:8765/sit/. To check it:
+
+```sh
+node tests/bell.test.mjs
+node tests/link.test.mjs
+node relay/check.mjs
+```
+
+The relay check needs Node.js 22 or later. The relay is published separately from the site, with `npx wrangler deploy` in `relay/`.
+
 ## Run locally
 
 The app uses plain HTML, CSS, and JavaScript modules. No package installation or build step is needed.
