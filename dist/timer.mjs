@@ -16,6 +16,9 @@ export const freshState = () => ({
   elapsedMs: 0,
   startedAt: null,
   markerReached: false,
+  beganAt: null,
+  rested: false,
+  felt: null,
 });
 
 export function validMinutes(value) {
@@ -53,6 +56,26 @@ export function durationText(minutes) {
   return minutes % 60 === 0 ? `${minutes / 60} ${minutes === 60 ? 'hour' : 'hours'}` : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
 }
 
+export function spentText(seconds) {
+  const total = Math.max(1, Math.round(seconds / 60));
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  return [hours && durationText(hours * 60), minutes && durationText(minutes)].filter(Boolean).join(' ');
+}
+
+// The lengths offered for "How long did that feel?", in minutes. They are the same after every
+// session, so that the scale never gives the answer away.
+export const FELT_LENGTHS = [
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50, 55,
+  60, 70, 80, 90, 105, 120, 150, 180, 210, 240, 300, 360, 480, 600, 720,
+];
+
+export function feltText(felt, seconds) {
+  const clock = FELT_LENGTHS.reduce((best, length) => Math.abs(length * 60 - seconds) < Math.abs(best * 60 - seconds) ? length : best);
+  return `It felt like ${spentText(felt * 60)} to you.\n` + (felt === clock ? 'You and the clock kept the same time.'
+    : felt < clock ? 'The rest slipped by unnoticed.' : 'It held more than the clock could count.');
+}
+
 export function advance(state, now = Date.now()) {
   if (state.phase !== 'running' || state.mode !== 'timed' || state.markerReached || remaining(state, now) > 0) return state;
   return state.softEnd
@@ -61,18 +84,27 @@ export function advance(state, now = Date.now()) {
 }
 
 export function begin(state, now = Date.now()) {
-  return { ...state, phase: 'running', total: state.minutes * 60, elapsedMs: 0, startedAt: now, markerReached: false, nextStep: '' };
+  return { ...state, phase: 'running', total: state.minutes * 60, elapsedMs: 0, startedAt: now, markerReached: false, nextStep: '', beganAt: now, rested: false, felt: null };
 }
 
 export function pause(state, now = Date.now()) {
   state = advance(state, now);
   return state.phase === 'running'
-    ? { ...state, phase: 'paused', elapsedMs: Math.round(elapsed(state, now) * 1000), startedAt: null }
+    ? { ...state, phase: 'paused', elapsedMs: Math.round(elapsed(state, now) * 1000), startedAt: null, rested: true }
     : state;
 }
 
 export function resume(state, now = Date.now()) {
   return state.phase === 'paused' ? { ...state, phase: 'running', startedAt: now } : state;
+}
+
+// A session whose time was hidden first waits to hear how long it felt, before the clock tells.
+// Any other session, or one that had hardly begun, simply finishes.
+export function end(state, now = Date.now()) {
+  const seconds = elapsed(state, now);
+  return state.hideTime && seconds >= 60
+    ? { ...state, phase: 'felt', elapsedMs: Math.round(seconds * 1000), startedAt: null, felt: null }
+    : finish(state);
 }
 
 export function finish(state, nextStep = state.nextStep) {
@@ -87,10 +119,13 @@ export function finish(state, nextStep = state.nextStep) {
     elapsedMs: 0,
     startedAt: null,
     markerReached: false,
+    beganAt: null,
+    rested: false,
+    felt: null,
   };
 }
 
-const phases = ['setup', 'running', 'paused', 'complete'];
+const phases = ['setup', 'running', 'paused', 'complete', 'felt'];
 const validMs = n => Number.isSafeInteger(n) && n >= 0;
 
 export function restore(saved, legacy, now = Date.now()) {
@@ -108,6 +143,8 @@ export function restore(saved, legacy, now = Date.now()) {
       softEnd: saved.softEnd !== false, chime: saved.chime === true, hideTime: saved.hideTime === true,
       phase: saved.phase, elapsedMs: saved.phase === 'setup' ? 0 : saved.elapsedMs,
       startedAt: saved.phase === 'running' ? saved.startedAt : null, markerReached: saved.markerReached === true,
+      beganAt: saved.phase !== 'setup' && validMs(saved.beganAt) ? saved.beganAt : null, rested: saved.rested === true,
+      felt: saved.phase === 'felt' && FELT_LENGTHS.includes(saved.felt) ? saved.felt : null,
     }, now);
   }
 

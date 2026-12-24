@@ -1,6 +1,6 @@
 import {
-  PRESETS, validMinutes, elapsed, remaining, overtime, deadline,
-  formatTime, durationText, advance, begin, pause, resume, finish, restore,
+  PRESETS, FELT_LENGTHS, validMinutes, elapsed, remaining, overtime, deadline,
+  formatTime, durationText, spentText, feltText, advance, begin, pause, resume, end, finish, restore,
 } from './timer.mjs';
 
 const $ = id => document.getElementById(id);
@@ -14,7 +14,7 @@ let lastPhase = null;
 let audioContext = null;
 let scheduled = [];
 let previewNodes = [];
-let finishRequested = false;
+let finishRequested = 0;
 
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
@@ -166,17 +166,19 @@ function render(focus = false) {
   const setup = state.phase === 'setup';
   const complete = state.phase === 'complete';
   const paused = state.phase === 'paused';
+  const returning = state.phase === 'felt';
   $('setup').hidden = !setup;
-  $('session').hidden = setup || complete;
+  $('session').hidden = setup || complete || returning;
   $('complete').hidden = !complete;
+  $('returning').hidden = !returning;
   document.body.dataset.phase = state.phase;
   document.title = 'in flow';
-  if (setup || complete) finishRequested = false;
+  if (setup || complete || returning) finishRequested = 0;
   $('finish-question').hidden = !finishRequested;
   $('session-actions').hidden = finishRequested;
   $('keep-session').textContent = paused ? 'Keep paused' : 'Keep going';
 
-  if (!setup && !complete) {
+  if (!setup && !complete && !returning) {
     const open = state.mode === 'open';
     const beyond = !open && state.markerReached;
     $('session-title').textContent = state.intention.trim() || 'Time for yourself.';
@@ -202,10 +204,15 @@ function render(focus = false) {
     $('continue-note').textContent = `Another ${durationText(state.minutes)}, with the same focus.`;
     if (lastPhase !== 'complete') $('complete-next-step').value = state.nextStep;
   }
+  if (returning) {
+    if (lastPhase !== 'felt') askFelt();
+    renderFelt();
+  }
   if (state.phase !== lastPhase) {
     if (focus || lastPhase !== null) {
       if (setup) $('setup-title').focus();
       else if (complete) $('complete-title').focus();
+      else if (returning) $('felt-title').focus();
       else if (lastPhase === 'setup' || lastPhase === 'complete') $('session-title').focus();
     }
     lastPhase = state.phase;
@@ -269,7 +276,7 @@ $('custom-minutes').addEventListener('input', () => {
 $('custom-minutes').addEventListener('blur', durationError);
 
 async function startSession() {
-  finishRequested = false;
+  finishRequested = 0;
   $('session-message').hidden = true;
   cancelChime();
   stopNodes(previewNodes);
@@ -313,7 +320,7 @@ $('hide-time').addEventListener('click', () => {
 function finishSession() {
   cancelChime();
   stopNodes(previewNodes);
-  state = finish(state);
+  state = end(state, finishRequested || Date.now());
   save();
   syncForm();
   render(true);
@@ -321,14 +328,15 @@ function finishSession() {
 $('finish').addEventListener('click', () => {
   render();
   if (state.phase === 'complete') return;
-  finishRequested = true;
+  // The time spent on this question is no longer part of the session.
+  finishRequested = Date.now();
   $('next-step').value = state.nextStep;
   renderFinishButtons();
   render();
   $('keep-session').focus();
 });
 function keepSession() {
-  finishRequested = false;
+  finishRequested = 0;
   render();
   if (state.phase === 'running' || state.phase === 'paused') $('finish').focus();
 }
@@ -352,6 +360,59 @@ $('continue').addEventListener('click', () => {
   state = finish(state);
   return startSession();
 });
+
+// Afterwards, when the time was hidden: how long it felt, and only then how long it was.
+function drawWave(id, length) { $(id).style.strokeDashoffset = 1 - length; }
+function askFelt() {
+  $('felt').value = 0;
+  $('felt').setAttribute('aria-valuetext', 'Not answered yet');
+  $('felt-text').textContent = 'Slide to answer';
+  $('felt-answer').disabled = true;
+}
+function renderFelt() {
+  const told = state.felt !== null;
+  const seconds = state.elapsedMs / 1000;
+  $('felt-form').hidden = told;
+  $('felt-done').hidden = !told;
+  $('felt-title').textContent = told ? `It was ${spentText(seconds)}.` : 'How long did that feel?';
+  $('felt-detail').textContent = told ? feltText(state.felt, seconds)
+    : state.rested ? 'Go with your first guess, without the pauses.' : 'Go with your first guess.';
+  const longest = Math.max(state.felt * 60, seconds);
+  drawWave('felt-wave', told ? state.felt * 60 / longest : Number($('felt').value) / (FELT_LENGTHS.length - 1));
+  drawWave('clock-wave', told ? seconds / longest : 0);
+}
+$('felt').addEventListener('input', () => {
+  const text = spentText(FELT_LENGTHS[$('felt').value] * 60);
+  $('felt-text').textContent = text;
+  $('felt').setAttribute('aria-valuetext', text);
+  $('felt-answer').disabled = false;
+  renderFelt();
+});
+$('felt-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if ($('felt-answer').disabled || state.felt !== null) return;
+  state.felt = FELT_LENGTHS[$('felt').value];
+  save();
+  keepInSea();
+  renderFelt();
+  $('felt-title').focus();
+});
+// Sessions with an answer join the sits already kept in this browser, without what they were for.
+function keepInSea() {
+  const sea = read('in-flow-sea');
+  // A session begun before this was added does not know when it began, only how long it was.
+  const session = { startsAt: state.beganAt ?? Date.now() - state.elapsedMs, seconds: Math.round(state.elapsedMs / 1000), felt: state.felt * 60 };
+  try { localStorage.setItem('in-flow-sea', JSON.stringify([...(Array.isArray(sea) ? sea : []), session].slice(-1000))); } catch {}
+}
+function leaveSession() {
+  state = finish(state);
+  save();
+  syncForm();
+  render(true);
+}
+$('felt-skip').addEventListener('click', leaveSession);
+$('felt-done').addEventListener('click', leaveSession);
+
 $('enable-chime').addEventListener('click', async () => {
   if (await readyAudio()) {
     $('session-message').hidden = true;

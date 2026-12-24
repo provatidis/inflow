@@ -11,6 +11,7 @@
 - Open-ended sessions that count time spent until you choose to finish
 - A gentle time marker that keeps your session open, with an optional firm ending
 - A quiet session view with pause, resume, and a hideable clock
+- After a session with the clock hidden, one question: how long did that feel? Only then does it tell you how long it was
 - An optional end chime that sounds once at your chosen time
 - An optional next-time note, brought back as your starting point for the same activity
 - Light and dark themes
@@ -72,7 +73,7 @@ node --check dist/app.mjs
 node --check dist/timer.mjs
 ```
 
-The checks cover duration validation, timed and open-ended sessions, gentle and firm endings, precise pause/resume, alarm scheduling, next-time notes, session restoration, and migration from earlier versions. App checks use a small DOM harness against the shipped HTML and event handlers; device and visual testing are separate.
+The checks cover duration validation, timed and open-ended sessions, gentle and firm endings, felt time, precise pause/resume, alarm scheduling, next-time notes, session restoration, and migration from earlier versions. App checks use a small DOM harness against the shipped HTML and event handlers; device and visual testing are separate.
 
 ## Project layout
 
@@ -92,7 +93,7 @@ The `Publish GitHub Pages` workflow checks the timer and publishes `dist/` to ht
 
 ## Local data and sound
 
-Intentions, preferences, and session state stay in each browser's local storage. They are not committed to this repository or shared with other visitors. A browser or device going to sleep may delay the end chime.
+Intentions, preferences, and session state stay in each browser's local storage. They are not committed to this repository or shared with other visitors. When you answer how long a session felt, its beginning, its length and your answer are kept there too, but not what the session was for. A browser or device going to sleep may delay the end chime.
 
 Choose **Open ended** to count active time without an alarm. For a timed session, **When time is up** contains the chime and ending options. **Keep going when time is up** is on by default for new sessions; the clock shows additional time without moving you to another screen. Switch it off for a firm ending.
 

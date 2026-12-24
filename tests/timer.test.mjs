@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   freshState, validMinutes, elapsed, remaining, overtime, deadline,
-  formatTime, durationText, advance, begin, pause, resume, finish, restore,
+  formatTime, durationText, spentText, feltText, FELT_LENGTHS, advance, begin, pause, resume, end, finish, restore,
 } from '../dist/timer.mjs';
 
 for (const minutes of [15, 25, 45, 60, 120, 1, 1440]) {
@@ -116,4 +116,30 @@ assert.equal(restore({ garbage: 1 }, null).phase, 'setup');
 assert.equal(restore({ ...freshState(), phase: 'running', startedAt: null }, null).phase, 'setup');
 assert.equal(restore({ ...freshState(), elapsedMs: -1 }, null).phase, 'setup');
 assert.equal(restore({ ...freshState(), bookmark: { step: 7 } }, null).bookmark, null);
-console.log('Passed: timed/open sessions, gentle/firm endings, precise pause/resume, reload, alarm deadlines, next-time notes, and v1/v2 migration.');
+// Felt time. The session waits, unhurried, until it has been told how long it felt.
+const hidden = begin({ ...freshState(), mode: 'open', hideTime: true }, 1000);
+let ended = end(hidden, 1000 + 47 * 60000);
+assert.deepEqual([ended.phase, ended.elapsedMs, ended.startedAt, ended.felt], ['felt', 47 * 60000, null, null]);
+assert.equal(elapsed(ended, 9e9), 47 * 60);
+assert.equal(advance(ended, 9e9), ended);
+ended = { ...ended, nextStep: 'Read on', felt: 30 };
+assert.deepEqual(restore(JSON.parse(JSON.stringify(ended)), null, 9e9), ended, 'A reload changes nothing');
+assert.equal(restore({ ...ended, felt: 31 }, null).felt, null);
+assert.equal(restore({ ...ended, beganAt: 'x' }, null).beganAt, null);
+assert.deepEqual([finish(ended).phase, finish(ended).firstStep, finish(ended).felt, finish(ended).beganAt], ['setup', 'Read on', null, null]);
+assert.equal(end({ ...hidden, hideTime: false }, 9e6).phase, 'setup');
+assert.equal(end(hidden, 1000 + 59999).phase, 'setup');
+assert.equal(end(pause(hidden, 121000), 9e9).elapsedMs, 120000);
+assert.equal(pause(hidden, 121000).rested, true);
+const { beganAt, rested, felt, ...older } = begin({ ...freshState(), hideTime: true }, 1000);
+assert.equal(restore(older, null, 61000).phase, 'running', 'A session begun before felt time carries on');
+assert.equal(spentText(20), '1 minute');
+assert.equal(spentText(47 * 60 + 29), '47 minutes');
+assert.equal(spentText(3600), '1 hour');
+assert.equal(spentText(3660), '1 hour 1 minute');
+assert.equal(spentText(7200 + 720), '2 hours 12 minutes');
+assert.deepEqual(FELT_LENGTHS, [...new Set(FELT_LENGTHS)].sort((a, b) => a - b));
+assert.match(feltText(45, 47 * 60), /kept the same time/);
+assert.match(feltText(50, 47 * 60), /It held more/);
+assert.match(feltText(90, 7200), /^It felt like 1 hour 30 minutes to you.\nThe rest slipped by unnoticed.$/);
+console.log('Passed: timed/open sessions, gentle/firm endings, precise pause/resume, reload, alarm deadlines, next-time notes, felt time, and v1/v2 migration.');

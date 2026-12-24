@@ -61,6 +61,17 @@
 <div class="next-step-field complete-next-step"><label for="complete-next-step">Where would you like to pick up? <span class="optional">Optional</span></label><input id="complete-next-step" type="text" maxlength="160" placeholder="Open the next section…" autocomplete="off" aria-describedby="complete-step-help"><p id="complete-step-help">Leave a small starting point for your next visit.</p></div>
 <div class="action-row"><button type="button" id="complete-finish" class="primary">Finish</button><button type="button" id="continue" class="secondary" aria-describedby="continue-note">Continue</button></div><p id="continue-note" class="continue-note">Another 25 minutes, with the same intention.</p>
 </section>
+<section id="returning" class="complete returning" aria-labelledby="felt-title" hidden>
+<svg class="felt-waves" viewBox="0 0 480 92" aria-hidden="true"><path id="felt-wave" pathLength="1" d="M4 26q29.5-24 59 0t59 0t59 0t59 0t59 0t59 0t59 0t59 0"/><path id="clock-wave" pathLength="1" d="M4 66q29.5-24 59 0t59 0t59 0t59 0t59 0t59 0t59 0t59 0"/></svg>
+<h1 id="felt-title" tabindex="-1">How long did that feel?</h1><p id="felt-detail" class="felt-detail">Go with your first guess.</p>
+<form id="felt-form" class="felt-form" novalidate>
+<div class="felt-row"><label for="felt">It felt like</label><output id="felt-text" for="felt">Slide to answer</output></div>
+<input id="felt" type="range" min="0" max="34" step="1" value="0" autocomplete="off" aria-valuetext="Not answered yet">
+<button type="submit" id="felt-answer" class="primary" disabled>That's how it felt</button>
+<button type="button" id="felt-skip" class="text-button">Skip</button>
+</form>
+<button type="button" id="felt-done" class="primary" hidden>Done</button>
+</section>
 <p id="announcement" class="sr-only" role="status" aria-live="polite"></p>
 </main>
 <footer><span id="storage-note">Saved in this browser, just for you.</span><a class="home-link" href="https://provatidis.com/" aria-label="Back to provatidis.com"><span aria-hidden="true">←</span><span>provatidis.com</span></a></footer>
