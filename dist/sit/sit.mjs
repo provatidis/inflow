@@ -1,11 +1,14 @@
-import { voices, greeting, createRoom, strike } from './bell.mjs';
+import { voices, greeting, strike } from './bell.mjs';
 import { createSea } from './sea.mjs';
 import { createWater } from './water.mjs';
 import { joinRelay } from './relay.mjs';
-import { LENGTHS, makeSit, toHash, fromHash, endsAt, phaseAt, untilText, lengthText, feltRange } from './link.mjs';
+import { receive } from './gift.mjs';
+import { LENGTHS, makeSit, toHash, fromHash, toGift, fromGift, isName, isWord, endsAt, phaseAt, untilText, lengthText, numberText, peopleText, feltRange } from './link.mjs';
+import { $, write, show, dayText, openSound, float, share, savePicture } from './page.mjs';
 
-const $ = id => document.getElementById(id);
 const sit = fromHash(location.hash);
+const gift = fromGift(location.hash);
+const page = location.origin + location.pathname;
 addEventListener('hashchange', () => location.reload());
 
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
@@ -15,7 +18,7 @@ systemTheme.addEventListener('change', () => {
   if (saved !== 'light' && saved !== 'dark') document.documentElement.dataset.theme = systemTheme.matches ? 'dark' : 'light';
 });
 
-if (sit) attend(sit); else make();
+if (gift) receive(gift); else if (sit) attend(sit); else make();
 
 // Making a sit
 
@@ -53,15 +56,23 @@ function make() {
       $('time').focus();
       return;
     }
-    location.hash = toHash(makeSit(startsAt, minutes));
+    const name = $('name').value.trim().replace(/\s+/g, ' ');
+    if (name && !isName(name)) {
+      $('name-note').textContent = 'Just a name, beginning with a letter.';
+      $('name').focus();
+      return;
+    }
+    location.hash = toHash(makeSit(startsAt, minutes, name));
   });
+  if (location.hash === '#for') $('name').focus();
 }
 
 // Attending a sit
 
-function attend({ id, startsAt, minutes }) {
+function attend({ id, startsAt, minutes, name }) {
   const ending = endsAt({ startsAt, minutes });
   const length = lengthText(minutes * 60);
+  const together = name ? `for ${name}` : 'together';
   const seconds = minutes * 60;
   const recede = Math.min(40, seconds * .3);
   let clockOffset = 0;
@@ -76,6 +87,9 @@ function attend({ id, startsAt, minutes }) {
   let felt = null;
   let answers = new Map();
   let waitingWords = [];
+  const words = new Map();
+  // Everyone who was there when the silence came. They stay on the water when they close the page.
+  let sitters = null;
   const clock = () => Date.now() + clockOffset;
 
   $('make').hidden = true;
@@ -87,6 +101,18 @@ function attend({ id, startsAt, minutes }) {
   try { token = sessionStorage.getItem(`in-flow-seat-${id}`); } catch {}
   token ||= crypto.randomUUID();
   try { sessionStorage.setItem(`in-flow-seat-${id}`, token); } catch {}
+
+  // Afterwards the page can be closed and opened again, and the sit is still there.
+  const kept = phaseAt({ startsAt, minutes }, clock()) === 'over' ? recall(id) : null;
+  if (kept) {
+    seated = true;
+    ({ seat: mine, seatedAt, felt } = kept);
+    sitters = kept.people.map(([seat]) => seat);
+    for (const [seat, long, word] of kept.people) {
+      if (long !== null) answers.set(seat, long);
+      if (word) words.set(seat, word);
+    }
+  }
 
   // Sound. Everything is placed ahead of time on the audio clock, so that the bell and the
   // silence arrive when they should even if the page is slow to wake.
@@ -100,16 +126,9 @@ function attend({ id, startsAt, minutes }) {
   let nextGreeting = 0;
 
   async function readyAudio() {
-    try {
-      const Audio = window.AudioContext || window.webkitAudioContext;
-      if (!Audio) return false;
-      // Lets an iPhone play the bell even when its silent switch is on.
-      if (navigator.audioSession) navigator.audioSession.type = 'playback';
-      audio ??= new Audio();
-      room ??= createRoom(audio, audio.destination);
-      await audio.resume();
-      return audio.state === 'running';
-    } catch { return false; }
+    const sound = await openSound();
+    if (sound) ({ audio, room } = sound);
+    return Boolean(sound);
   }
   const onAudio = moment => audio.currentTime + (moment - clock()) / 1000;
   const drift = () => audio.currentTime - clock() / 1000;
@@ -157,13 +176,13 @@ function attend({ id, startsAt, minutes }) {
   // The others
 
   function gather() {
-    const shown = new Set(present);
+    const shown = new Set(sitters ?? present);
     if (mine !== null) shown.add(mine);
     if (felt !== null) for (const seat of answers.keys()) shown.add(seat);
     water.gather([...shown], mine);
   }
 
-  const relay = joinRelay(id, {
+  const relay = kept ? null : joinRelay(id, {
     clock(offset) { clockOffset = offset; },
     reach(now) { reached = now; update(); },
     seats(seats) {
@@ -200,9 +219,16 @@ function attend({ id, startsAt, minutes }) {
       if (felt !== null) { gather(); tell(); }
     },
     word(seat, word) {
-      if (view === 'telling') float(seat, word); else waitingWords.push([seat, word]);
+      hear(seat, word);
     },
   });
+
+  function hear(seat, word) {
+    if (name) words.set(seat, word);
+    if (view !== 'telling') { waitingWords.push([seat, word]); return; }
+    float(water, seat, word);
+    if (name) { offer(); keep(); }
+  }
 
   // Taking and leaving a seat
 
@@ -255,17 +281,9 @@ function attend({ id, startsAt, minutes }) {
     if (clock() < ending) { stayAwake(); audio?.resume().then(compose, () => {}); }
   });
 
-  $('share').addEventListener('click', async () => {
-    const shared = { title: 'Sit together', text: `${length} together, ${when()}.`, url: location.href };
-    try {
-      if (navigator.share) { await navigator.share(shared); return; }
-      await navigator.clipboard.writeText(location.href);
-      $('share').textContent = 'Link copied';
-      setTimeout(() => { $('share').textContent = 'Share the link'; }, 2500);
-    } catch (error) {
-      if (error.name !== 'AbortError') $('note').textContent = `Copy this link: ${location.href}`;
-    }
-  });
+  $('share').addEventListener('click', () => share({
+    title: name ? `Sit for ${name}` : 'Sit together', text: `${length} ${together}, ${when()}.`, url: page + location.hash,
+  }, $('share')));
 
   // Returning
 
@@ -294,10 +312,9 @@ function attend({ id, startsAt, minutes }) {
     gather();
     update(true);
     tell();
-    waitingWords.splice(0).forEach(([seat, word]) => float(seat, word));
+    waitingWords.splice(0).forEach(([seat, word]) => float(water, seat, word));
   });
 
-  const small = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
   function tell() {
     const actual = lengthText(sat());
     water.showFelt(answers, sat(), actual);
@@ -305,55 +322,61 @@ function attend({ id, startsAt, minutes }) {
     write('heading', `It was ${actual}.`);
     write('detail', `It felt like ${lengthText(felt)} to you.` + (answers.size < 2 ? ''
       : different === 1 ? ' It felt the same to everyone here.'
-      : ` The same ${sat() === 60 ? 'minute' : actual}, ${small[different] ?? different} different lengths.`));
+      : ` The same ${sat() === 60 ? 'minute' : actual}, ${numberText(different)} different lengths.`));
+    if (name) offer();
     keep();
+  }
+
+  // When the sit was for someone, it can be given to them.
+
+  const people = () => water.seats().map(seat => [seat, answers.get(seat) ?? null, words.get(seat) ?? '']);
+  function offer() {
+    const all = people();
+    const link = page + toGift({ startsAt, minutes, people: all.map(([seat, , word]) => [seat, word]) });
+    $('see-gift').href = link;
+    const spoken = all.filter(([, , word]) => word).length;
+    const lines = all.length === 1 ? 'your line' : `${numberText(all.length)} lines`;
+    const left = spoken ? `, ${numberText(spoken)} ${spoken === 1 ? 'word' : 'words'}` : '';
+    write('give-note', all.length === 1 ? `A page with ${lines}${left} and your bell.`
+      : `A page with your ${lines}${left} so far, and the bell you make together. It's enough if one of you sends it.`);
+    return link;
+  }
+  if (name) {
+    $('giving').hidden = false;
+    $('give').textContent = `Give it to ${name}`;
+    $('save-picture').className = 'secondary';
+    $('word-label').textContent = `Leave one word for ${name}`;
+    $('word-note').textContent = `It floats for a minute, and goes with what you give ${name}.`;
+    $('give').addEventListener('click', () => share({ title: 'For you', text: 'This is for you.', url: offer() }, $('give')));
   }
 
   // Your own sea stays in this browser, together with everything else in flow remembers.
   function keep() {
     try {
-      const saved = JSON.parse(localStorage.getItem('in-flow-sea')) ?? [];
-      const others = saved.filter(one => one.id !== id);
-      const sitting = { id, startsAt, seconds: sat(), felt, lines: [...answers].filter(([seat]) => seat !== mine).map(([, long]) => long) };
+      const others = pastSits().filter(one => one.id !== id);
+      const lines = [...answers].filter(([seat]) => seat !== mine).map(([, long]) => long);
+      const sitting = { id, startsAt, seconds: sat(), felt, lines, seat: mine, seatedAt, people: people(), ...(name && { name }) };
       localStorage.setItem('in-flow-sea', JSON.stringify([...others, sitting].slice(-1000)));
     } catch {}
-  }
-
-  function float(seat, word) {
-    const drop = document.createElement('span');
-    drop.textContent = word;
-    drop.style.top = `${water.heightOf(seat)}px`;
-    drop.style.left = `${28 + (seat * 61.8) % 44}%`;
-    drop.addEventListener('animationend', () => drop.remove());
-    $('words').append(drop);
   }
   $('word-form').addEventListener('submit', event => {
     event.preventDefault();
     const word = $('word').value.trim();
-    if (!/^\p{L}[\p{L}\p{M}'’-]{0,19}$/u.test(word)) {
+    if (!isWord(word)) {
       $('word-note').textContent = 'Just one word, in letters.';
       $('word').focus();
       return;
     }
-    if (reached) relay.word(word); else float(mine, word);
+    if (reached) relay.word(word); else hear(mine, word);
     $('word-form').hidden = true;
     $('announcement').textContent = `Your word is on the water: ${word}`;
   });
 
   $('save-picture').addEventListener('click', () => {
-    const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'long' }).format(startsAt);
-    const card = water.picture({ title: `${lengthText(sat())}${answers.size > 1 ? ', together' : ''}`, detail: day });
-    card.toBlob(async blob => {
-      const file = new File([blob], `in-flow-${new Date(startsAt).toISOString().slice(0, 10)}.png`, { type: 'image/png' });
-      if (navigator.canShare?.({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
-        try { await navigator.share({ files: [file] }); return; } catch (error) { if (error.name === 'AbortError') return; }
-      }
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
-      link.download = file.name;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-    });
+    const everyone = water.seats().length;
+    savePicture(water.picture(name
+      ? { title: `${peopleText(everyone)} sat for ${name}`, detail: `${length}, ${dayText(startsAt)}` }
+      : { title: `${lengthText(sat())}${everyone > 1 ? ', together' : ''}`, detail: dayText(startsAt) }), startsAt);
   });
   $('another').addEventListener('click', () => { location.href = location.pathname; });
 
@@ -365,7 +388,6 @@ function attend({ id, startsAt, minutes }) {
     const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(date);
     return today ? `at ${time}` : `${new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(date)} at ${time}`;
   }
-  function write(element, text) { if ($(element).textContent !== text) $(element).textContent = text; }
 
   function update(focus = false) {
     const now = clock();
@@ -373,10 +395,14 @@ function attend({ id, startsAt, minutes }) {
     const next = phase === 'arriving' ? (seated ? 'here' : 'arriving')
       : phase === 'sitting' ? (seated ? 'sitting' : 'begun')
       : seated && mine !== null ? (felt === null ? 'asking' : 'telling') : 'over';
+    if (phase === 'over' && seated && mine !== null && !sitters) {
+      sitters = present;
+      gather();
+    }
     const until = untilText(startsAt - now);
     if (next === 'arriving') {
       write('heading', stoodUp ? 'You left quietly.' : 'Your place is waiting.');
-      write('detail', `${length} together, ${until === 'in a moment' ? 'beginning in a moment' : `beginning ${until}, ${when()}`}.`);
+      write('detail', `${length} ${together}, ${until === 'in a moment' ? 'beginning in a moment' : `beginning ${until}, ${when()}`}.`);
     } else if (next === 'here') {
       write('heading', "You're here.");
       write('detail', until === 'in a moment' ? 'The bell rings in a moment. Let your eyes close.' : `Settle in. The bell rings ${until}, ${when()}.`);
@@ -385,7 +411,7 @@ function attend({ id, startsAt, minutes }) {
       write('detail', 'The silence will tell you when it ends.');
     } else if (next === 'begun') {
       write('heading', stoodUp ? 'You left quietly.' : 'The sit has begun.');
-      write('detail', stoodUp ? 'The others are still sitting. Your place is here if you want it.' : 'You can still join, quietly.');
+      write('detail', stoodUp ? 'The others are still sitting. Your place is here if you want it.' : `${name ? `This one is for ${name}. ` : ''}You can still join, quietly.`);
     } else if (next === 'asking') {
       write('heading', 'How long did that feel?');
       write('detail', 'Go with your first guess.');
@@ -403,10 +429,7 @@ function attend({ id, startsAt, minutes }) {
     if (next === view) return;
     const before = view;
     view = next;
-    document.body.dataset.view = view;
-    document.querySelectorAll('[data-view]').forEach(part => {
-      if (part !== document.body) part.hidden = !part.dataset.view.split(' ').includes(view);
-    });
+    show(view);
     if (!['arriving', 'here', 'begun'].includes(view)) write('note', '');
     if (view === 'sitting' && before === 'begun') compose();
     if (view === 'asking') { $('night').classList.remove('stirred'); mayRest(); }
@@ -425,6 +448,18 @@ function attend({ id, startsAt, minutes }) {
     if (seated && audio?.state === 'running' && now < ending && Math.abs(drift() - anchor) > .35) compose();
     update();
   }
+  if (kept) {
+    $('word-form').hidden = true;
+    gather();
+  }
   update();
+  if (kept) tell();
   setInterval(tick, 200);
+}
+
+function pastSits() {
+  try { return JSON.parse(localStorage.getItem('in-flow-sea')) ?? []; } catch { return []; }
+}
+function recall(id) {
+  return pastSits().find(one => one.id === id && one.people) ?? null;
 }

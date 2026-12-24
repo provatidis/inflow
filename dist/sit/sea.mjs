@@ -80,13 +80,17 @@ export function createSea(context, destination) {
     plan({ riseAt, riseFor, fallAt, fallFor }) {
       const now = context.currentTime;
       const start = Math.max(now, riseAt);
+      const silentAt = fallAt + fallFor;
       const level = master.gain.value;
       master.gain.cancelScheduledValues(now);
       master.gain.setValueAtTime(level, now);
+      if (silentAt <= start) return;
+      // Someone who joins while the sea is drawing back meets it as low as it has become.
+      const fullAt = Math.min(start + riseFor, (start + silentAt) / 2);
       master.gain.setValueAtTime(level, start);
-      master.gain.linearRampToValueAtTime(1, Math.min(start + riseFor, fallAt));
-      master.gain.setValueAtTime(1, fallAt);
-      master.gain.linearRampToValueAtTime(0, fallAt + fallFor);
+      master.gain.linearRampToValueAtTime(Math.min(1, (silentAt - fullAt) / fallFor), fullAt);
+      if (fullAt < fallAt) master.gain.setValueAtTime(1, fallAt);
+      master.gain.linearRampToValueAtTime(0, silentAt);
     },
     hush(seconds) { ramp(master.gain, 0, seconds); },
     stop() {

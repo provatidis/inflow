@@ -37,6 +37,11 @@
 <div id="time-field" class="time-field" hidden><label for="time">Your local time</label><input id="time" type="datetime-local" aria-describedby="time-error"></div>
 <p id="time-error" class="error" role="alert"></p>
 </fieldset>
+<div class="for-field">
+<label class="field-title" for="name">For someone? <span class="optional">Optional</span></label>
+<input id="name" type="text" maxlength="30" autocomplete="off" spellcheck="false" aria-describedby="name-note">
+<p id="name-note" class="small-note">Their name. Everyone you invite will see it, and afterwards you can send them the sit.</p>
+</div>
 <button type="submit" class="primary">Make the link</button>
 </form>
 
@@ -61,11 +66,21 @@
 
 <div data-view="telling">
 <form id="word-form" class="word-form" novalidate>
-<label for="word">Leave one word <span class="optional">Optional</span></label>
+<label for="word"><span id="word-label">Leave one word</span> <span class="optional">Optional</span></label>
 <div class="word-row"><input id="word" type="text" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="word-note"><button type="submit" class="secondary">Let it float</button></div>
-<p id="word-note" class="word-note">It floats for a minute, then it's gone.</p>
+<p id="word-note" class="small-note">It floats for a minute, then it's gone.</p>
 </form>
+<div id="giving" class="giving" hidden>
+<button id="give" type="button" class="primary"></button>
+<p class="small-note"><span id="give-note"></span> <a id="see-gift" target="_blank" rel="noopener">See it first</a></p>
+</div>
 <button id="save-picture" type="button" class="primary">Save this sit as a picture</button>
+</div>
+
+<div data-view="gift">
+<button id="hear" type="button" class="primary">Hear their bell</button>
+<button id="save-gift" type="button" class="secondary">Save as a picture</button>
+<button id="pass-on" type="button" class="text-button">Sit for someone yourself</button>
 </div>
 
 <div data-view="telling over">

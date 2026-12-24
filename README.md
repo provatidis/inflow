@@ -23,7 +23,9 @@
 
 Someone chooses a length and a start and shares the link, which holds the whole sit. Each person is one line on the water and one tone in the bell that begins it. The screen goes dark, a quiet sea stands for everyone present, and the silence after it is the end. Then each person says how long it felt, may leave one word, and can keep the sit as a picture.
 
-People sense each other through a small relay in `relay/`, a Cloudflare Worker with one Durable Object per sit. It knows which seats are taken and how long the sit felt from each, with no names, start times or lengths. Words pass through without being kept, and everything about a sit is forgotten about two hours after the last person leaves. If the relay cannot be reached, the sit still begins and ends on time. Only this page uses the relay; the timer never does.
+A sit can also be for someone. Their name travels in the link that the others receive. Afterwards any of the sitters can give them a second link, which opens to their own bright line with everyone who sat around it, the words that were left for them, and the bell those people make. That link holds everything it shows, but no name and nothing about how long the sit felt to anyone.
+
+People sense each other through a small relay in `relay/`, a Cloudflare Worker with one Durable Object per sit. It knows which seats are taken and how long the sit felt from each, with no names, start times or lengths, and it never learns whom a sit is for. Words pass through without being kept, and everything about a sit is forgotten about two hours after the last person leaves. If the relay cannot be reached, the sit still begins and ends on time. Only this page uses the relay; the timer never does.
 
 To try it locally, run the site as below and the relay beside it:
 

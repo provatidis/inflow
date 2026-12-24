@@ -4,7 +4,8 @@ const TAU = Math.PI * 2;
 const YOU = 'you';
 
 // Everyone in a sit as lines on the water. Yours is the middle one, and the others lie around it.
-export function createWater(container, canvas) {
+// Before you take your seat it only waits for you, faintly, unless it is `lit`.
+export function createWater(container, canvas, { lit = false } = {}) {
   const paint = canvas.getContext('2d');
   const stillness = matchMedia('(prefers-reduced-motion: reduce)');
   const lines = new Map();
@@ -35,6 +36,8 @@ export function createWater(container, canvas) {
   }).observe(container);
 
   const placeOf = index => Math.ceil(index / 2) * (index % 2 ? -1 : 1);
+  // Where along its line a word floats, as a share of the width.
+  const acrossOf = seat => (28 + (seat * 61.8) % 44) / 100;
   const poolFor = (count, { width, height }) => ({
     spacing: Math.min(40, (height - 44) / (count + 1)),
     centre: count % 2 ? 0 : .5,
@@ -126,8 +129,7 @@ export function createWater(container, canvas) {
           + hum * Math.sin(along / length * Math.PI * line.waves);
         if (along) context.lineTo(x, y); else context.moveTo(x, y);
       }
-      // Your place is waiting for you, faintly, until you sit.
-      const strength = seat === YOU ? .16 : Math.min(1, (you ? .88 : .34) + ringing * .5 + line.stir * .3);
+      const strength = seat === YOU && !lit ? .16 : Math.min(1, (you ? .88 : .34) + ringing * .5 + line.stir * .3);
       const silent = felt && !felt.answers.has(seat) ? 1 - .75 * mix : 1;
       const answered = felt && felt.answers.has(seat) && !you ? 1 + .6 * mix : 1;
       context.lineWidth = you ? 3.4 * scale : Math.max(1.5 * scale, Math.min(2.4 * scale, shape.spacing * .1));
@@ -174,17 +176,18 @@ export function createWater(container, canvas) {
     // Seats in the order they lie on the water, yours first.
     seats: () => order.filter(seat => seat !== YOU),
     ring(tones) {
-      order.forEach((seat, index) => { const line = lines.get(seat); if (line) line.delay = tones[index]?.delay ?? 0; });
+      order.filter(seat => seat !== YOU).forEach((seat, index) => { lines.get(seat).delay = tones[index]?.delay ?? 0; });
       rungAt = performance.now();
     },
     // Lets every line take the length that the sit felt.
     showFelt(answers, actual, label) { felt = { answers, actual, label }; },
+    acrossOf,
     heightOf(seat) {
       const index = Math.max(0, order.indexOf(seat));
       const shape = poolFor(order.length, size);
       return size.height / 2 + (placeOf(index) + shape.centre) * shape.spacing;
     },
-    picture({ title, detail }) {
+    picture({ title, detail, words = [] }) {
       const scale = 2;
       const card = document.createElement('canvas');
       card.width = 1080;
@@ -193,15 +196,28 @@ export function createWater(container, canvas) {
       context.fillStyle = '#0c1120';
       context.fillRect(0, 0, card.width, card.height);
       const area = { width: 1080, height: 940 };
-      const shape = poolFor(order.length, { width: area.width / scale, height: area.height / scale });
+      const shape = poolFor(order.length, { width: area.width / scale - 50, height: area.height / scale });
       context.save();
       context.translate(0, 110);
       const scaled = { spacing: shape.spacing * scale, centre: shape.centre, half: shape.half, width: shape.width * scale };
       draw(context, area, scaled, { now: performance.now(), still: true, mix: felt ? 1 : 0, accent: '#a6b6ff', muted: '#a4aec6', scale, margin: 50 });
+      context.textAlign = 'center';
+      context.lineJoin = 'round';
+      context.lineWidth = 12;
+      context.strokeStyle = '#0c1120';
+      context.fillStyle = '#eaf0ff';
+      context.font = `${Math.max(24, Math.min(34, scaled.spacing * .9))}px Arial, Helvetica, sans-serif`;
+      for (const [seat, word] of words) {
+        const y = area.height / 2 + (placeOf(order.indexOf(seat)) + shape.centre) * scaled.spacing - 8;
+        const x = area.width * acrossOf(seat);
+        context.strokeText(word, x, y);
+        context.fillText(word, x, y);
+      }
       context.restore();
       context.textAlign = 'center';
       context.fillStyle = '#eaf0ff';
-      context.font = '46px Arial, Helvetica, sans-serif';
+      let titleSize = 46;
+      do context.font = `${titleSize}px Arial, Helvetica, sans-serif`; while (context.measureText(title).width > 940 && (titleSize -= 2) > 24);
       context.fillText(title, 540, 1170);
       context.fillStyle = '#a4aec6';
       context.font = '30px Arial, Helvetica, sans-serif';
