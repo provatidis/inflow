@@ -402,26 +402,34 @@ function attend({ id, startsAt: start, dawn, minutes, name }) {
     ending = firstEnding = endsAt({ startsAt, minutes });
     update();
   }
-  function byHand() {
+  // How the search for it is going: 'looking', 'found', 'refused' or 'lost'.
+  let search = '';
+  function byHand(why) {
+    search = why;
     $('own-dawn').value = new Date(firstStart - new Date(firstStart).getTimezoneOffset() * 60000).toISOString().slice(11, 16);
     $('dawn-by-hand').hidden = false;
-    $('find-note').hidden = true;
+    update();
+    $('dawn-by-hand').scrollIntoView({ block: 'nearest' });
   }
   if (dawn) {
     document.body.classList.add('dawn');
     document.body.style.setProperty('--length', `${seconds}s`);
     $('dawn-help').hidden = false;
     $('find-dawn').addEventListener('click', () => {
-      if (!navigator.geolocation) { byHand(); return; }
-      $('find-dawn').disabled = true;
+      if (!navigator.geolocation) { byHand('lost'); return; }
+      search = 'looking';
+      update();
       navigator.geolocation.getCurrentPosition(({ coords }) => {
-        $('find-dawn').disabled = false;
+        search = 'found';
+        $('dawn-by-hand').hidden = true;
         riseAt(dawnOn(dawn, { north: coords.latitude, east: coords.longitude }));
-      }, byHand, { maximumAge: 86400000, timeout: 15000 });
+      }, ({ code }) => byHand(code === 1 ? 'refused' : 'lost'), { maximumAge: 86400000, timeout: 15000 });
     });
     $('own-dawn').addEventListener('change', () => {
       const time = new Date(`${dawn}T${$('own-dawn').value}`).getTime();
-      if (Number.isFinite(time)) riseAt({ time, sun: 'rises' });
+      if (!Number.isFinite(time)) return;
+      search = 'set';
+      riseAt({ time, sun: 'rises' });
     });
   }
   const place = () => sunrise.name ? `in ${sunrise.name}` : 'where you are';
@@ -616,10 +624,17 @@ function attend({ id, startsAt: start, dawn, minutes, name }) {
       write('wave', [about, where].filter(Boolean).join(' '));
       // Time zones are wide, so your own sunrise may still be ahead when the guess has passed.
       const tooLate = now > firstStart + 10800000;
-      write('find-text', sunrise.exact ? '' : `${sunrise.name ? `Not in ${sunrise.name}? ` : ''}Your location never leaves this page.`);
-      write('find-dawn', sunrise.exact ? 'Find my sunrise again' : 'Find my own sunrise');
+      write('find-text', {
+        looking: 'Looking for where you are…',
+        found: `Found it. ${sunrise.sun === 'rises' ? `The sun rises at ${timeText(firstStart)} where you are.` : 'Your time in this dawn is above.'}`,
+        refused: "This page isn't allowed to see your location. You can set your sunrise yourself instead.",
+        lost: "Your location couldn't be found just now. You can set your sunrise yourself instead.",
+        set: 'Your sunrise is set.',
+      }[search] ?? (sunrise.exact ? '' : `${sunrise.name ? `Not in ${sunrise.name}? ` : ''}Your location never leaves this page.`));
+      write('find-dawn', ['refused', 'lost'].includes(search) ? 'Try again' : sunrise.exact ? 'Find my sunrise again' : 'Find my own sunrise');
+      $('find-dawn').hidden = search === 'looking';
       if (tooLate) $('dawn-by-hand').hidden = true;
-      $('find-note').hidden = tooLate || !$('dawn-by-hand').hidden;
+      $('find-note').hidden = tooLate;
     }
     if (next === view) return;
     const before = view;
