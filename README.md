@@ -72,11 +72,14 @@ With Node.js 18 or later:
 node tests/timer.test.mjs
 node tests/waves.test.mjs
 node tests/sea.test.mjs
+node tests/water.test.mjs
 node tests/app.test.mjs
 node --check dist/app.mjs
 node --check dist/timer.mjs
 node --check dist/waves.mjs
 node --check dist/sea/sea.mjs
+node --check dist/water/water.mjs
+node --check dist/water/sw.js
 ```
 
 The checks cover duration validation, timed and open-ended sessions, gentle and firm endings, felt time, precise pause/resume, alarm scheduling, next-time notes, session restoration, and migration from earlier versions. App checks use a small DOM harness against the shipped HTML and event handlers; device and visual testing are separate.
@@ -89,13 +92,29 @@ The checks cover duration validation, timed and open-ended sessions, gentle and 
 - `dist/timer.mjs`: timer state and duration logic
 - `dist/waves.mjs`: the water that keeps the time while the clock is hidden
 - `dist/sea/`: the page with a line for every past session
+- `dist/water/`: the new first screen, on trial under the name Lines on Water (see below)
 - `tests/timer.test.mjs`: timer behavior checks
 - `tests/waves.test.mjs`: checks of the water's shape
 - `tests/sea.test.mjs`: checks of the lines in the sea and their words
+- `tests/water.test.mjs`: checks of the new first screen: its hours, measures, words, and what it keeps for use without the internet
 - `tests/app.test.mjs`: app interaction and persistence checks
 - `.github/workflows/pages.yml`: checks and publishes the app on GitHub Pages
 
 `dist/` is the editable source as well as the published static site; it is intentionally committed.
+
+## The new first screen
+
+`dist/water/` is a new first screen on trial. Nothing links to it, and the rest of the app doesn't depend on it.
+
+- `water.mjs`: every moment of a stay, its words, and what a touch does
+- `scene.mjs`: the sky, the water and the lines
+- `hours.mjs`: the colours of the day. The sun rises and sets with the real one, worked out from the browser's time zone, and the moon has tonight's shape. Location is never asked for.
+- `measure.mjs`: how long a drawn line is, and how lengths are said
+- `sound.mjs`: the bell and the sea. While a bell is still to come, the page also plays a tone too low and quiet to hear, because phones put silent pages to sleep when the screen is dark.
+- `sw.js`: keeps the page's own files in the browser, so that it opens without the internet. It asks for the newest version first.
+- `letters-*.woff2`: the Commissioner typeface, under the SIL Open Font License in `letters-license.txt`
+
+It uses the timer, the bell and the sea of the app. A stay leaves its line in the same sea as every other session. Its own choices are kept in this browser under `in-flow-water`.
 
 ## Publishing
 

@@ -19,7 +19,8 @@ function sunAt(time) {
   return { north: Math.asin(Math.sin(tilt) * Math.sin(longitude)), ahead: turn(mean - ascension) };
 }
 
-function noonNear(time, east) {
+// The moment nearest to a time when the sun stands highest.
+export function noonNear(time, east) {
   for (let step = 0; step < 3; step += 1) {
     const past = turn(((time % DAY) + DAY) % DAY / DAY * 360 - 180 + east + sunAt(time).ahead);
     time -= past / 360 * DAY;

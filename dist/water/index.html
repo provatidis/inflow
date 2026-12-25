@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0c2a31">
+<meta name="robots" content="noindex">
+<title>Lines on Water</title>
+<meta name="description" content="Draw a line on the water and stay that long, to sit, to read, to work. Silence, then a soft bell.">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="letters-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="water.css">
+<script type="module" src="water.mjs"></script>
+</head>
+<body>
+<main id="water">
+<canvas id="scene" aria-hidden="true"></canvas>
+<header>
+<h1><svg viewBox="0 0 54 30" aria-hidden="true"><path d="M3 9q5-7 10 0t10 0t10 0"/><path d="M3 22q5-7 10 0t10 0t10 0t10 0t8-2"/></svg>Lines on Water</h1>
+</header>
+<button id="light" type="button" aria-pressed="false" aria-label="Change the light"></button>
+<div id="draw"><input id="length" type="range" min="0" max="24" step="1" aria-label="How long to stay"></div>
+<section id="low" aria-label="Your time">
+<div class="say"><button id="less" class="step" type="button" aria-label="A little shorter">−</button><h2 id="words" aria-live="polite"></h2><button id="more" class="step" type="button" aria-label="A little longer">+</button></div>
+<div class="hint"><p id="hint"></p><p id="choices"><button id="under" type="button"></button><span id="then"></span><button id="ending" type="button"></button>.</p></div>
+<div class="acts"><button id="go" type="button"></button><button id="other" class="plain" type="button"></button></div>
+<nav id="places" aria-label="Places"><button type="button" data-to="here">Alone</button><button type="button" data-to="together">Together</button><button type="button" data-to="lines">Your sea</button></nav>
+<button id="look" type="button">Show how long is left</button>
+</section>
+<noscript><p class="without">The water here is drawn with JavaScript, which is switched off in this browser.</p></noscript>
+</main>
+</body>
+</html>
